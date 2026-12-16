@@ -1,8 +1,8 @@
 // Einzige Datei, die mit Supabase spricht (Plan: späterer Umzug soll möglich bleiben).
 // Beide Werte kommen aus dem Supabase-Dashboard (Project Settings > API). Nur der ÖFFENTLICHE Schlüssel
 // (sb_publishable_... bzw. "anon"), niemals der geheime (sb_secret_... / service_role).
-const SUPABASE_URL = '';
-const SUPABASE_SCHLUESSEL = '';
+const SUPABASE_URL = 'https://pphqopzeqgvgzjmphjnx.supabase.co';
+const SUPABASE_SCHLUESSEL = 'sb_publishable_dlCeWXvc2xDG_I-e0ofJXA_ePhkhXCv';
 
 // Eigener Speichername, weil unter derselben Adresse andere Apps liegen.
 const SPEICHERNAME = 'todos-sitzung';
