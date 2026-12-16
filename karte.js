@@ -81,10 +81,11 @@ function karteAusschnitt(bereich) {
 
 // liste = [{id, name, umriss}]; beiAuswahl(id) oder null = nicht antippbar (Tippen geht dann an die Karte).
 // zahlen = {grundstueck_id: Zahl der offenen To-dos}, steht hinter dem Namen.
+// ohneSchild = id des gewählten Grundstücks: sein Namensschild lässt Tipps durch, sonst läge es über einem To-do in der Mitte.
 // Ist der Umriss auf dem Bildschirm in beiden Richtungen kleiner als 40 px, wird er ein Punkt.
-function karteGrundstuecke(liste, beiAuswahl, zahlen = {}) {
+function karteGrundstuecke(liste, beiAuswahl, zahlen = {}, ohneSchild = null) {
   if (!karte) return;
-  letzteUebersicht = [liste, beiAuswahl, zahlen];
+  letzteUebersicht = [liste, beiAuswahl, zahlen, ohneSchild];
   grundstueckGruppe.clearLayers();
   const antippbar = !!beiAuswahl;
   for (const g of liste) {
@@ -105,7 +106,7 @@ function karteGrundstuecke(liste, beiAuswahl, zahlen = {}) {
       zahl.title = `${zahlen[g.id]} offene To-dos`;
       inhalt.append(zahl);
     }
-    ebene.bindTooltip(inhalt, { permanent: true, direction: punkt ? 'bottom' : 'center', offset: punkt ? [0, 22] : [0, 0], className: 'grundstueck-name', interactive: antippbar });
+    ebene.bindTooltip(inhalt, { permanent: true, direction: punkt ? 'bottom' : 'center', offset: punkt ? [0, 22] : [0, 0], className: 'grundstueck-name', interactive: antippbar && g.id !== ohneSchild });
     if (antippbar) { ebene.on('click', () => beiAuswahl(g.id)); ebene.getTooltip().on('click', () => beiAuswahl(g.id)); }
     ebene.addTo(grundstueckGruppe);
   }

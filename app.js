@@ -87,7 +87,7 @@ function auswaehlen(id) {
   $('gfehler').textContent = '';
   grundstueckKnoepfeSperren(); // Abmelden mitten im Löschen ließe sie sonst gesperrt
   leisteZeigen('grundstueck');
-  karteTippen(null); karteEntwurf(null); karteZeichnung(null); karteGrundstuecke(grundstuecke, auswaehlen, offeneZahlen());
+  karteTippen(null); karteEntwurf(null); karteZeichnung(null); karteGrundstuecke(grundstuecke, auswaehlen, offeneZahlen(), id);
   karteTodos(todosHier(), formOeffnen);
   karteAufUmriss(g.umriss);
 }
@@ -495,7 +495,7 @@ async function erledigtSetzen(t, abhaken) {
   if (!fehler) {
     if (abhaken) { todos = todos.filter(x => x.id !== t.id); archiv = null; }
     else { archiv = archiv.filter(x => x.id !== t.id); const { erledigt_am, ...offen } = t; todos = [...todos, offen]; }
-    karteGrundstuecke(grundstuecke, auswaehlen, offeneZahlen()); // Zahlen hinter den Namen
+    karteGrundstuecke(grundstuecke, auswaehlen, offeneZahlen(), gewaehlt); // Zahlen hinter den Namen
   }
   listeZeigen();
   if (fehler) $('lfehler').textContent = fehler;
