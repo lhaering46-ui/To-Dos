@@ -61,8 +61,9 @@ async function datenAnfrage(fehler, anfrage) {
   let r;
   try { r = await anfrage(); } catch (e) { r = { error: e, status: 0 }; }
   if (!r.error) return r.data;
-  if (!r.status || r.status >= 500) throw new Error(verbindungsText());
-  if (r.status === 401) throw new Error('Die Anmeldung ist abgelaufen. Bitte melde dich ab und wieder an.');
+  const status = r.status || r.error.status; // Datenbank: r.status, Bildspeicher: error.status
+  if (!status || status >= 500) throw new Error(verbindungsText());
+  if (status === 401) throw new Error('Die Anmeldung ist abgelaufen. Bitte melde dich ab und wieder an.');
   throw new Error(`${fehler} Bitte versuche es noch einmal.`);
 }
 
@@ -88,6 +89,45 @@ function grundstueckSpeichern({ id, name, umriss }) {
   return datenAnfrage('Das Grundstück konnte nicht gespeichert werden.', () => db.from('grundstuecke').upsert({ id, name, umriss }, { onConflict: 'id' }));
 }
 
-function grundstueckLoeschen(id) {
-  return datenAnfrage('Das Grundstück konnte nicht gelöscht werden.', () => db.from('grundstuecke').delete().eq('id', id));
+// Die Datenbank löscht die To-dos mit, ihre Bilder aber nicht: die Pfade vorher holen (auch erledigte To-dos).
+async function grundstueckLoeschen(id) {
+  const fehler = 'Das Grundstück konnte nicht gelöscht werden.';
+  const bilder = await datenAnfrage(fehler, () => db.from('todos').select('bildpfad').eq('grundstueck_id', id).not('bildpfad', 'is', null));
+  await datenAnfrage(fehler, () => db.from('grundstuecke').delete().eq('id', id));
+  bilderWeg(bilder.map(b => b.bildpfad));
+}
+
+const TODO_SPALTEN = 'id, grundstueck_id, titel, beschreibung, bildpfad, faellig_am, wichtigkeit, material, breite, laenge';
+
+// Offene To-dos auf der Karte (ohne Stockwerk), älteste zuerst.
+function todosLaden() {
+  return datenAnfrage('Die To-dos konnten nicht geladen werden.', () =>
+    db.from('todos').select(TODO_SPALTEN).is('erledigt_am', null).is('stockwerk_id', null).order('erstellt_am'));
+}
+
+// Anlegen und Ändern in einem, die id kommt aus der App (wie bei Grundstücken). t hat genau die Felder aus TODO_SPALTEN.
+function todoSpeichern(t) {
+  return datenAnfrage('Das To-do konnte nicht gespeichert werden.', () => db.from('todos').upsert(t, { onConflict: 'id' }));
+}
+
+async function todoLoeschen(id, bildpfad) {
+  await datenAnfrage('Das To-do konnte nicht gelöscht werden.', () => db.from('todos').delete().eq('id', id));
+  if (bildpfad) bilderWeg([bildpfad]);
+}
+
+// pfad = "<konto>/<datei>.jpg". upsert: ein zweiter Versuch mit demselben Pfad überschreibt, statt abzulehnen.
+function bildHochladen(pfad, blob) {
+  return datenAnfrage('Das Bild konnte nicht hochgeladen werden.', () =>
+    db.storage.from('bilder').upload(pfad, blob, { contentType: 'image/jpeg', upsert: true }));
+}
+
+// Der Bildspeicher ist privat: eine Adresse, die eine Stunde gilt.
+async function bildAdresse(pfad) {
+  const d = await datenAnfrage('Das Bild konnte nicht geladen werden.', () => db.storage.from('bilder').createSignedUrl(pfad, 3600));
+  return d.signedUrl;
+}
+
+// shortcut: scheitert das Löschen, bleibt die Bilddatei im Speicher liegen (nur Platz, keine Daten sichtbar). Aufräumen, falls der Speicher knapp wird.
+function bilderWeg(pfade) {
+  if (pfade.length) db.storage.from('bilder').remove(pfade).catch(() => {});
 }

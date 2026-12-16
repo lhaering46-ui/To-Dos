@@ -48,7 +48,9 @@
     </div>
     <div id="grundstueck" hidden>
       <p id="gname"></p>
-      <button id="gaendern" type="button">Ändern</button>
+      <p id="gzahl"></p>
+      <button id="tneu" type="button">Neues To-do</button>
+      <button id="gaendern" type="button" class="zweit">Ändern</button>
       <button id="gloeschen" type="button" class="gefahr">Löschen</button>
       <button id="gzurueck" type="button" class="zweit">Zurück</button>
       <p id="gfehler" role="alert"></p>
@@ -64,6 +66,10 @@
       <button id="zabbrechen" type="button" class="zweit">Abbrechen</button>
       <p id="zfehler" role="alert"></p>
     </form>
+    <div id="setzen" hidden>
+      <p>Tippe auf die Stelle des To-dos.</p>
+      <button id="sabbrechen" type="button" class="zweit">Abbrechen</button>
+    </div>
     <form id="einrichten" hidden>
       <p>Tippe auf die Mitte deines Bereichs.</p>
       <div>
@@ -75,10 +81,53 @@
       <p id="speicherfehler" role="alert"></p>
     </form>
   </div>
+  <!-- To-do: liegt über Karte und Leiste. Ein gesperrtes fieldset sperrt beim Speichern alle Felder auf einmal. -->
+  <form id="todo" hidden>
+    <fieldset id="tfelder">
+      <h2 id="tkopf">Neues To-do</h2>
+      <label for="ttitel">Titel</label>
+      <input id="ttitel" type="text" maxlength="100" autocomplete="off">
+      <label for="tbeschreibung">Beschreibung</label>
+      <textarea id="tbeschreibung" rows="3" maxlength="2000"></textarea>
+      <div class="nebeneinander">
+        <div>
+          <label for="tfaellig">Fällig am</label>
+          <input id="tfaellig" type="date">
+        </div>
+        <div>
+          <label for="twichtig">Wichtigkeit</label>
+          <select id="twichtig">
+            <option value="niedrig">Niedrig</option>
+            <option value="normal">Normal</option>
+            <option value="hoch">Hoch</option>
+          </select>
+        </div>
+      </div>
+      <h3>Bild</h3>
+      <p id="tbildtext" role="status"></p>
+      <img id="tvorschau" alt="Bild zum To-do" hidden>
+      <div class="knoepfe">
+        <button id="tfoto" type="button" class="zweit">Foto wählen</button>
+        <button id="tbildweg" type="button" class="zweit">Bild entfernen</button>
+      </div>
+      <input id="tdatei" type="file" accept="image/*" hidden>
+      <h3>Material</h3>
+      <ul id="tmaterial"></ul>
+      <button id="tmatneu" type="button" class="zweit">Material hinzufügen</button>
+      <p id="tfehler" role="alert"></p>
+      <div class="knoepfe">
+        <button id="tspeichern" type="submit">Speichern</button>
+        <button id="tstelle" type="button" class="zweit">Stelle ändern</button>
+        <button id="tabbrechen" type="button" class="zweit">Abbrechen</button>
+        <button id="tloeschen" type="button" class="gefahr">Löschen</button>
+      </div>
+    </fieldset>
+  </form>
 </div>
 
 <script src="supabase.js"></script>
 <script src="daten.js"></script>
+<script src="bild.js"></script>
 <script src="leaflet.js"></script>
 <script src="karte.js"></script>
 <script src="app.js"></script>

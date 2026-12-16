@@ -20,7 +20,8 @@ const bereichKreis = L.layerGroup(); // gespeicherter Startbereich
 const entwurfKreis = L.layerGroup(); // Mitte und Umkreis während der Einrichtung
 const grundstueckGruppe = L.layerGroup(); // gespeicherte Grundstücke
 const zeichnungGruppe = L.layerGroup();   // Umriss, Ecken und Kantenmitten beim Anlegen/Ändern
-let letzteUebersicht = null;              // [liste, beiAuswahl]: zoomend zeichnet sie neu
+const todoGruppe = L.layerGroup();        // To-do-Punkte des ausgewählten Grundstücks
+let letzteUebersicht = null;              // [liste, beiAuswahl, zahlen]: zoomend zeichnet sie neu
 let aktuelleZeichnung = null, zeichnungLinie, zeichnungEcken = [], zeichnungMitten = [];
 
 function ansichtWaehlen(art) {
@@ -38,6 +39,7 @@ function karteStarten() {
   // Leaflet merkt nur Fenstergrößen, nicht, dass die Leiste unter der Karte höher oder niedriger wird (oder die Karte wieder sichtbar).
   new ResizeObserver(() => karte.invalidateSize()).observe(document.getElementById('karte'));
   grundstueckGruppe.addTo(karte);
+  todoGruppe.addTo(karte);
   bereichKreis.addTo(karte);
   entwurfKreis.addTo(karte);
   zeichnungGruppe.addTo(karte);
@@ -78,10 +80,11 @@ function karteAusschnitt(bereich) {
 }
 
 // liste = [{id, name, umriss}]; beiAuswahl(id) oder null = nicht antippbar (Tippen geht dann an die Karte).
+// zahlen = {grundstueck_id: Zahl der offenen To-dos}, steht hinter dem Namen.
 // Ist der Umriss auf dem Bildschirm in beiden Richtungen kleiner als 40 px, wird er ein Punkt.
-function karteGrundstuecke(liste, beiAuswahl) {
+function karteGrundstuecke(liste, beiAuswahl, zahlen = {}) {
   if (!karte) return;
-  letzteUebersicht = [liste, beiAuswahl];
+  letzteUebersicht = [liste, beiAuswahl, zahlen];
   grundstueckGruppe.clearLayers();
   const antippbar = !!beiAuswahl;
   for (const g of liste) {
@@ -90,10 +93,19 @@ function karteGrundstuecke(liste, beiAuswahl) {
     const ebene = punkt
       ? L.marker(rand.getCenter(), { icon: L.divIcon({ className: 'grundstueck-punkt', iconSize: [44, 44] }), interactive: antippbar, keyboard: antippbar })
       : L.polygon(g.umriss, { color: GRUNDFARBE, weight: 2, fillOpacity: .15, interactive: antippbar });
-    // Element statt String: Leaflet läse einen String als HTML.
-    const name = document.createElement('span');
+    // Elemente statt String: Leaflet läse einen String als HTML. Der Name wird gekürzt, die Zahl bleibt sichtbar.
+    const inhalt = document.createElement('span'), name = document.createElement('span');
+    name.className = 'gname';
     name.textContent = g.name;
-    ebene.bindTooltip(name, { permanent: true, direction: punkt ? 'bottom' : 'center', offset: punkt ? [0, 22] : [0, 0], className: 'grundstueck-name', interactive: antippbar });
+    inhalt.append(name);
+    if (zahlen[g.id]) {
+      const zahl = document.createElement('b');
+      zahl.className = 'zahl';
+      zahl.textContent = zahlen[g.id];
+      zahl.title = `${zahlen[g.id]} offene To-dos`;
+      inhalt.append(zahl);
+    }
+    ebene.bindTooltip(inhalt, { permanent: true, direction: punkt ? 'bottom' : 'center', offset: punkt ? [0, 22] : [0, 0], className: 'grundstueck-name', interactive: antippbar });
     if (antippbar) { ebene.on('click', () => beiAuswahl(g.id)); ebene.getTooltip().on('click', () => beiAuswahl(g.id)); }
     ebene.addTo(grundstueckGruppe);
   }
@@ -141,6 +153,21 @@ function kantenmittenZeigen() {
     m.on('click', () => z.beiMitte(i, m.getLatLng().wrap()));
     zeichnungMitten.push(m);
   });
+}
+
+// liste = [{id, titel, wichtigkeit, breite, laenge}]; beiAuswahl(id) oder null = nicht antippbar. Farbe nach Wichtigkeit (stil.css).
+function karteTodos(liste, beiAuswahl) {
+  if (!karte) return;
+  todoGruppe.clearLayers();
+  const antippbar = !!beiAuswahl;
+  for (const t of liste) {
+    const m = L.marker([t.breite, t.laenge], { icon: L.divIcon({ className: 'todo-punkt ' + t.wichtigkeit, iconSize: [44, 44] }), title: t.titel, interactive: antippbar, keyboard: antippbar });
+    const titel = document.createElement('span'); // Element statt String, siehe oben
+    titel.textContent = t.titel;
+    m.bindTooltip(titel, { permanent: true, direction: 'right', offset: [12, 0], className: 'todo-name', interactive: antippbar });
+    if (antippbar) { m.on('click', () => beiAuswahl(t.id)); m.getTooltip().on('click', () => beiAuswahl(t.id)); }
+    m.addTo(todoGruppe);
+  }
 }
 
 function karteAufUmriss(umriss) {

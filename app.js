@@ -10,6 +10,12 @@ let speichert = false; // Speichern oder Löschen läuft
 let grundstuecke = [];  // [{id, name, umriss}], nach Name sortiert
 let gewaehlt = null;    // id des ausgewählten Grundstücks
 let zeichnung = null;   // beim Anlegen/Ändern: {id, neu, ecken, aktiv (Index oder -1)}
+let todos = [];         // offene To-dos auf der Karte, Felder wie TODO_SPALTEN in daten.js
+// Offenes To-do-Formular: {id, neu, breite, laenge, bildpfad (gespeichertes Bild), bild, start}.
+// bild: null = unverändert, 'weg' = entfernen, {pfad, blob} = neues Foto. start = Formularstand beim Öffnen (für "Änderungen verwerfen?").
+let bearbeitet = null;
+let bildArbeit = 0;     // Fotos, die gerade verkleinert werden
+let vorschauUrl = null; // Adresse des neuen Fotos im Speicher des Browsers
 
 // Ansicht umschalten. Beide Ansichten sind anfangs versteckt, daher blitzt nichts auf.
 beiSitzungsaenderung(sitzung => {
@@ -18,10 +24,11 @@ beiSitzungsaenderung(sitzung => {
   if (sitzung) $('passwort').value = '';
   const neu = sitzung ? sitzung.user.id : null;
   if (neu === konto) return;
-  konto = neu; stand++; bereich = mitte = gewaehlt = zeichnung = null; grundstuecke = []; speichert = false;
+  konto = neu; stand++; bereich = mitte = gewaehlt = zeichnung = bearbeitet = null; grundstuecke = []; todos = []; speichert = false;
   $('name').value = $('gname').textContent = $('zfehler').textContent = $('gfehler').textContent = '';
+  vorschauWeg();
   if (neu) karteStarten();
-  karteTippen(null); karteZeigen(null); karteEntwurf(null); karteGrundstuecke([]); karteZeichnung(null);
+  karteTippen(null); karteZeigen(null); karteEntwurf(null); karteGrundstuecke([]); karteZeichnung(null); karteTodos([], null);
   if (!neu) return;
   karteAusschnitt(null);
   // Nicht im Rückruf abwarten: supabase-js verklemmt sich sonst (Supabase-Doku).
@@ -31,7 +38,14 @@ beiSitzungsaenderung(sitzung => {
 
 // Unter der Karte zeigt die Leiste genau eine dieser Gruppen.
 function leisteZeigen(name) {
-  for (const id of ['laden', 'bereichsknoepfe', 'grundstueck', 'zeichnen', 'einrichten']) $(id).hidden = id !== name;
+  for (const id of ['laden', 'bereichsknoepfe', 'grundstueck', 'zeichnen', 'setzen', 'einrichten', 'todo']) $(id).hidden = id !== name;
+}
+
+// {grundstueck_id: Zahl der offenen To-dos}
+function offeneZahlen() {
+  const z = {};
+  for (const t of todos) z[t.grundstueck_id] = (z[t.grundstueck_id] || 0) + 1;
+  return z;
 }
 
 async function bereichLaden() {
@@ -40,14 +54,14 @@ async function bereichLaden() {
   $('ladetext').textContent = 'Startbereich wird geladen …';
   $('nochmal').hidden = true;
   let geladen, fehler;
-  try { geladen = await Promise.all([startbereichLaden(), grundstueckeLaden()]); } catch (x) { fehler = x.message; }
+  try { geladen = await Promise.all([startbereichLaden(), grundstueckeLaden(), todosLaden()]); } catch (x) { fehler = x.message; }
   if (mein !== stand) return;
   if (fehler) { // Fehler ist nicht "noch kein Startbereich": nichts einrichten, sonst würde man ihn überschreiben
     $('ladetext').textContent = fehler;
     $('nochmal').hidden = false;
     return;
   }
-  [bereich, grundstuecke] = geladen;
+  [bereich, grundstuecke, todos] = geladen;
   if (bereich) ansehen(); else einrichten();
 }
 
@@ -55,8 +69,8 @@ async function bereichLaden() {
 function ansehen() {
   gewaehlt = zeichnung = null;
   leisteZeigen('bereichsknoepfe'); // zuerst: die Karte wird dadurch höher, der Ausschnitt braucht die neue Größe
-  karteTippen(null); karteEntwurf(null); karteZeichnung(null); karteZeigen(bereich);
-  karteGrundstuecke(grundstuecke, auswaehlen); karteAusschnitt(bereich);
+  karteTippen(null); karteEntwurf(null); karteZeichnung(null); karteTodos([], null); karteZeigen(bereich);
+  karteGrundstuecke(grundstuecke, auswaehlen, offeneZahlen()); karteAusschnitt(bereich);
 }
 
 const gewaehltesGrundstueck = () => grundstuecke.find(g => g.id === gewaehlt);
@@ -64,13 +78,18 @@ const gewaehltesGrundstueck = () => grundstuecke.find(g => g.id === gewaehlt);
 function auswaehlen(id) {
   if (speichert) return; // während des Löschens
   gewaehlt = id; zeichnung = null;
-  const g = gewaehltesGrundstueck();
+  const g = gewaehltesGrundstueck(), n = todosHier().length;
   $('gname').textContent = g.name;
+  $('gzahl').textContent = n ? `${n} offene${n === 1 ? 's' : ''} To-do${n === 1 ? '' : 's'}` : 'Noch keine To-dos.';
   $('gfehler').textContent = '';
   grundstueckKnoepfeSperren(); // Abmelden mitten im Löschen ließe sie sonst gesperrt
   leisteZeigen('grundstueck');
-  karteTippen(null); karteZeichnung(null); karteGrundstuecke(grundstuecke, auswaehlen); karteAufUmriss(g.umriss);
+  karteTippen(null); karteEntwurf(null); karteZeichnung(null); karteGrundstuecke(grundstuecke, auswaehlen, offeneZahlen());
+  karteTodos(todosHier(), formOeffnen);
+  karteAufUmriss(g.umriss);
 }
+
+const todosHier = () => todos.filter(t => t.grundstueck_id === gewaehlt);
 
 const grundstueckKnoepfeSperren = () => { for (const b of $('grundstueck').querySelectorAll('button')) b.disabled = speichert; };
 
@@ -87,6 +106,7 @@ function zeichnungStarten(g) {
     zeichnungZeigen();
   });
   karteGrundstuecke(grundstuecke.filter(x => !g || x.id !== g.id), null); // das geänderte nur als Zeichnung
+  karteTodos([], null); // To-do-Punkte würden Ecken verdecken
   leisteZeigen('zeichnen');
   zeichnungZeigen();
 }
@@ -178,7 +198,192 @@ $('gloeschen').addEventListener('click', async () => {
   grundstueckKnoepfeSperren();
   if (fehler) { $('gfehler').textContent = fehler; return; }
   grundstuecke = grundstuecke.filter(x => x.id !== g.id);
+  todos = todos.filter(t => t.grundstueck_id !== g.id);
   ansehen();
+});
+
+// ---------- To-dos ----------
+
+// Stelle antippen: für ein neues To-do (aus dem Grundstück) oder "Stelle ändern" (aus dem offenen Formular).
+function setzenStarten() {
+  leisteZeigen('setzen');
+  karteGrundstuecke(grundstuecke, null, offeneZahlen()); // nicht antippbar, das Tippen geht an die Karte
+  karteTodos(todosHier().filter(t => !bearbeitet || t.id !== bearbeitet.id), null);
+  karteEntwurf(bearbeitet && [bearbeitet.breite, bearbeitet.laenge]);
+  karteTippen(l => {
+    if (!bearbeitet) return formOeffnen(null, l);
+    bearbeitet.breite = l.lat; bearbeitet.laenge = l.lng;
+    formZeigen();
+  });
+}
+
+// id = vorhandenes To-do öffnen; ohne id ein neues an der Stelle stelle ({lat, lng}).
+function formOeffnen(id, stelle) {
+  if (speichert) return;
+  const t = id && todos.find(x => x.id === id);
+  bearbeitet = t
+    ? { id: t.id, neu: false, breite: t.breite, laenge: t.laenge, bildpfad: t.bildpfad, bild: null }
+    : { id: crypto.randomUUID(), neu: true, breite: stelle.lat, laenge: stelle.lng, bildpfad: null, bild: null };
+  $('tkopf').textContent = t ? 'To-do' : 'Neues To-do';
+  $('ttitel').value = t ? t.titel : '';
+  $('tbeschreibung').value = (t && t.beschreibung) || '';
+  $('tfaellig').value = (t && t.faellig_am) || '';
+  $('twichtig').value = t ? t.wichtigkeit : 'normal';
+  $('tmaterial').replaceChildren(...(t ? t.material : []).map(m => materialZeile(m.text, m.erledigt)));
+  $('tfehler').textContent = '';
+  $('tloeschen').hidden = !t;
+  bildZeigen();
+  formZeigen();
+  bearbeitet.start = formStand();
+  $('todo').scrollTop = 0;
+}
+
+function formZeigen() {
+  karteTippen(null); karteEntwurf(null);
+  leisteZeigen('todo');
+  todoKnoepfe();
+}
+
+function formSchliessen() {
+  bearbeitet = null;
+  vorschauWeg();
+  auswaehlen(gewaehlt);
+}
+
+function todoKnoepfe() {
+  $('tfelder').disabled = speichert;
+  $('tspeichern').disabled = speichert || bildArbeit > 0 || !$('ttitel').value.trim();
+}
+
+function materialZeile(text = '', erledigt = false) {
+  const li = document.createElement('li');
+  const haken = Object.assign(document.createElement('input'), { type: 'checkbox', checked: erledigt });
+  const feld = Object.assign(document.createElement('input'), { type: 'text', value: text, maxLength: 100, autocomplete: 'off' });
+  const weg = Object.assign(document.createElement('button'), { type: 'button', className: 'zweit', textContent: '✕' });
+  haken.setAttribute('aria-label', 'Abgehakt');
+  feld.setAttribute('aria-label', 'Material');
+  weg.setAttribute('aria-label', 'Material entfernen');
+  weg.addEventListener('click', () => li.remove());
+  li.append(haken, feld, weg);
+  return li;
+}
+
+// Leere Zeilen fallen beim Speichern weg.
+const materialListe = () => [...$('tmaterial').children]
+  .map(li => ({ text: li.children[1].value.trim(), erledigt: li.children[0].checked }))
+  .filter(m => m.text);
+
+const formStand = () => JSON.stringify([$('ttitel').value, $('tbeschreibung').value, $('tfaellig').value, $('twichtig').value,
+  materialListe(), bearbeitet.breite, bearbeitet.laenge, bearbeitet.bild && (bearbeitet.bild.pfad || bearbeitet.bild)]);
+
+function vorschauWeg() {
+  if (vorschauUrl) URL.revokeObjectURL(vorschauUrl);
+  vorschauUrl = null;
+}
+
+// Neues Foto aus dem Speicher des Browsers, gespeichertes über eine Adresse vom Bildspeicher.
+function bildZeigen() {
+  const b = bearbeitet, img = $('tvorschau'), text = $('tbildtext');
+  vorschauWeg();
+  img.hidden = true; img.removeAttribute('src');
+  const hatBild = !!(b.bild ? b.bild.blob : b.bildpfad);
+  $('tbildweg').hidden = !hatBild;
+  $('tfoto').textContent = hatBild ? 'Anderes Foto' : 'Foto wählen';
+  if (b.bild && b.bild.blob) { img.src = vorschauUrl = URL.createObjectURL(b.bild.blob); img.hidden = false; text.textContent = ''; return; }
+  if (!hatBild) { text.textContent = 'Kein Bild.'; return; }
+  text.textContent = 'Bild wird geladen …';
+  const mein = stand;
+  bildAdresse(b.bildpfad).then(url => {
+    if (mein !== stand || bearbeitet !== b || b.bild) return; // inzwischen anderes Formular oder anderes Bild
+    img.src = url; img.hidden = false; text.textContent = '';
+  }, x => { if (mein === stand && bearbeitet === b && !b.bild) text.textContent = x.message; });
+}
+
+$('tvorschau').addEventListener('error', () => {
+  if (!$('tvorschau').getAttribute('src')) return;
+  $('tvorschau').hidden = true;
+  $('tbildtext').textContent = 'Das Bild konnte nicht geladen werden.';
+});
+
+$('tneu').addEventListener('click', () => { if (!speichert) { bearbeitet = null; setzenStarten(); } });
+$('sabbrechen').addEventListener('click', () => (bearbeitet ? formZeigen() : auswaehlen(gewaehlt)));
+$('tstelle').addEventListener('click', () => { if (!speichert) setzenStarten(); });
+$('ttitel').addEventListener('input', todoKnoepfe);
+$('tmatneu').addEventListener('click', () => {
+  const li = materialZeile();
+  $('tmaterial').append(li);
+  li.children[1].focus();
+});
+$('tfoto').addEventListener('click', () => $('tdatei').click());
+$('tbildweg').addEventListener('click', () => {
+  bearbeitet.bild = bearbeitet.bildpfad ? 'weg' : null;
+  bildZeigen();
+});
+
+$('tdatei').addEventListener('change', async () => {
+  const datei = $('tdatei').files[0], b = bearbeitet;
+  $('tdatei').value = ''; // dasselbe Foto noch einmal wählen löst sonst nichts aus
+  if (!datei || !b) return;
+  bildArbeit++;
+  $('tbildtext').textContent = 'Bild wird verkleinert …';
+  todoKnoepfe();
+  let blob;
+  try { blob = await bildVerkleinern(datei); } catch { blob = null; }
+  bildArbeit--;
+  if (bearbeitet !== b) return;
+  // Fester Pfad je Foto: ein zweiter Speicherversuch überschreibt dieselbe Datei.
+  if (blob) b.bild = { pfad: `${konto}/${b.id}-${Date.now()}.jpg`, blob };
+  bildZeigen();
+  if (!blob) $('tbildtext').textContent = 'Das Foto konnte nicht gelesen werden. Bitte ein anderes wählen.';
+  todoKnoepfe();
+});
+
+$('tabbrechen').addEventListener('click', () => {
+  if (speichert || (formStand() !== bearbeitet.start && !confirm('Änderungen verwerfen?'))) return;
+  formSchliessen();
+});
+
+$('todo').addEventListener('submit', async e => {
+  e.preventDefault();
+  const b = bearbeitet, titel = $('ttitel').value.trim();
+  if (speichert || bildArbeit || !titel) return;
+  const mein = stand;
+  const neu = {
+    id: b.id, grundstueck_id: gewaehlt, titel, beschreibung: $('tbeschreibung').value.trim() || null,
+    bildpfad: b.bild === 'weg' ? null : b.bild ? b.bild.pfad : b.bildpfad,
+    faellig_am: $('tfaellig').value || null, wichtigkeit: $('twichtig').value, material: materialListe(),
+    breite: b.breite, laenge: b.laenge,
+  };
+  speichert = true;
+  $('tfehler').textContent = '';
+  todoKnoepfe();
+  let fehler;
+  try {
+    if (b.bild && b.bild.blob) await bildHochladen(b.bild.pfad, b.bild.blob);
+    await todoSpeichern(neu);
+  } catch (x) { fehler = x.message; }
+  if (mein !== stand) return;
+  speichert = false;
+  if (fehler) { $('tfehler').textContent = fehler; todoKnoepfe(); return; } // Eingaben bleiben stehen
+  if (b.bildpfad && b.bildpfad !== neu.bildpfad) bilderWeg([b.bildpfad]); // ersetztes oder entferntes Bild
+  todos = [...todos.filter(t => t.id !== neu.id), neu];
+  formSchliessen();
+});
+
+$('tloeschen').addEventListener('click', async () => {
+  const b = bearbeitet;
+  if (speichert || b.neu || !confirm('To-do löschen? Das lässt sich nicht rückgängig machen.')) return;
+  const mein = stand;
+  speichert = true;
+  $('tfehler').textContent = '';
+  todoKnoepfe();
+  let fehler;
+  try { await todoLoeschen(b.id, b.bildpfad); } catch (x) { fehler = x.message; }
+  if (mein !== stand) return;
+  speichert = false;
+  if (fehler) { $('tfehler').textContent = fehler; todoKnoepfe(); return; }
+  todos = todos.filter(t => t.id !== b.id);
+  formSchliessen();
 });
 $('abbrechen').addEventListener('click', ansehen);
 $('umkreis').addEventListener('input', entwurfZeigen);
@@ -215,9 +420,11 @@ $('formular').addEventListener('submit', async e => {
 
 $('abmelden').addEventListener('click', abmelden);
 
-// Service Worker: nach einem Update lädt sich die Seite einmal selbst neu (nicht beim ersten Besuch, nicht mitten in einer Zeichnung).
+// Service Worker: nach einem Update lädt sich die Seite einmal selbst neu (nicht beim ersten Besuch, nicht mitten in einer Zeichnung oder einem To-do).
 if ('serviceWorker' in navigator) {
   const hatteWorker = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hatteWorker && $('zeichnen').hidden) location.reload(); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hatteWorker && $('zeichnen').hidden && $('todo').hidden && $('setzen').hidden) location.reload();
+  });
   navigator.serviceWorker.register('sw.js');
 }
