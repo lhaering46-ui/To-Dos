@@ -1,0 +1,92 @@
+:root {
+  --gruen: #2f6b4f;
+  --gruen-dunkel: #234f3b;
+  --gruen-hell: #e8f1ec;
+  --text: #1c2a23;
+  --grau: #5d6b63;
+  --rot: #a32020;
+  --rot-hell: #fbeaea;
+  --rand: #b9c7bf;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--gruen-hell);
+  color: var(--text);
+  font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+h1 { margin: 0; font-size: 1.5rem; line-height: 1.2; }
+
+/* Anmeldung */
+#anmeldung { display: flex; justify-content: center; padding: 1.5rem 1rem; }
+#anmeldung[hidden], #start[hidden] { display: none; }
+
+.karte {
+  width: 100%;
+  max-width: 24rem;
+  background: #fff;
+  border: 1px solid var(--rand);
+  border-radius: 12px;
+  padding: 1.5rem;
+}
+.karte h1 { color: var(--gruen); margin-bottom: 1rem; }
+
+label { display: block; margin: .75rem 0 .25rem; font-weight: 600; }
+
+input {
+  width: 100%;
+  min-height: 48px;
+  padding: .5rem .75rem;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--grau);
+  border-radius: 8px;
+  background: #fff;
+}
+
+button {
+  min-height: 48px;
+  min-width: 48px;
+  padding: .5rem 1.25rem;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--gruen);
+  border: 2px solid var(--gruen);
+  border-radius: 8px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--gruen-dunkel); border-color: var(--gruen-dunkel); }
+button:disabled { opacity: .6; cursor: wait; }
+.karte button { width: 100%; margin-top: 1rem; }
+button.zweit { color: var(--gruen); background: #fff; }
+button.zweit:hover { color: #fff; }
+
+:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
+
+#fehler { margin: .75rem 0 0; padding: .5rem .75rem; color: var(--rot); background: var(--rot-hell); border-radius: 8px; }
+#fehler:empty { display: none; }
+
+/* Startansicht */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .5rem 1rem;
+  background: #fff;
+  border-bottom: 1px solid var(--rand);
+}
+header h1 { color: var(--gruen); }
+#start main { padding: 1.5rem 1rem; max-width: 40rem; }
+
+/* Handy quer: weniger Platz verschenken */
+@media (max-height: 480px) {
+  #anmeldung { padding: .75rem 1rem; }
+  .karte { padding: 1rem 1.5rem; }
+  .karte h1 { margin-bottom: 0; }
+  label { margin-top: .5rem; }
+}

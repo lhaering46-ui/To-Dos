@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f6b4f">
+<meta name="robots" content="noindex">
+<title>Karten-To-dos</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+<main id="anmeldung" hidden>
+  <form id="formular" class="karte">
+    <h1>Karten-To-dos</h1>
+    <label for="email">E-Mail</label>
+    <input id="email" type="email" autocomplete="username" required>
+    <label for="passwort">Passwort</label>
+    <input id="passwort" type="password" autocomplete="current-password" required>
+    <p id="fehler" role="alert"></p>
+    <button id="knopf" type="submit">Anmelden</button>
+  </form>
+</main>
+
+<div id="start" hidden>
+  <header>
+    <h1>Karten-To-dos</h1>
+    <button id="abmelden" type="button" class="zweit">Abmelden</button>
+  </header>
+  <main>
+    <p>Hier erscheint ab der nächsten Session die Karte mit deinen To-dos.</p>
+  </main>
+</div>
+
+<script src="supabase.js"></script>
+<script src="daten.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
