@@ -10,6 +10,7 @@
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="leaflet.css">
 <link rel="stylesheet" href="stil.css">
+<link rel="stylesheet" href="grundriss.css">
 </head>
 <body>
 <main id="anmeldung" hidden>
@@ -51,11 +52,31 @@
       <p id="gname"></p>
       <p id="gzahl"></p>
       <button id="tneu" type="button">Neues To-do</button>
+      <button id="gebneu" type="button">Neues Gebäude</button>
       <button id="gaendern" type="button" class="zweit">Ändern</button>
       <button id="gloeschen" type="button" class="gefahr">Löschen</button>
       <button id="gzurueck" type="button" class="zweit">Zurück</button>
       <p id="gfehler" role="alert"></p>
     </div>
+    <div id="gebaeude" hidden>
+      <p id="gebname"></p>
+      <p id="gebzahl"></p>
+      <button id="gebstock" type="button">Stockwerke</button>
+      <button id="gebaendern" type="button" class="zweit">Ändern</button>
+      <button id="gebloeschen" type="button" class="gefahr">Löschen</button>
+      <button id="gebzurueck" type="button" class="zweit">Zurück</button>
+      <p id="gebfehler" role="alert"></p>
+    </div>
+    <form id="gebform" hidden>
+      <p id="gebfhinweis"></p>
+      <div>
+        <label for="gebfname">Name</label>
+        <input id="gebfname" type="text" maxlength="60" autocomplete="off">
+      </div>
+      <button id="gebfspeichern" type="submit">Speichern</button>
+      <button id="gebfabbrechen" type="button" class="zweit">Abbrechen</button>
+      <p id="gebffehler" role="alert"></p>
+    </form>
     <form id="zeichnen" hidden>
       <p id="zhinweis"></p>
       <div>
@@ -156,6 +177,21 @@
       <div class="knoepfe"><button id="lzu" type="button" class="zweit">Schließen</button></div>
     </div>
   </section>
+  <!-- Stockwerke eines Gebäudes: liegt wie die Liste über Karte und Leiste, aber unter dem Grundriss-Editor (z-index 2100) -->
+  <section id="stockwerke" hidden>
+    <div id="sfelder">
+      <h2 id="stitel"></h2>
+      <p id="sfehler" role="alert"></p>
+      <p id="sstatus" role="status"></p>
+      <ul id="szeilen"></ul>
+      <form id="sneu">
+        <label for="sname">Neues Stockwerk</label>
+        <input id="sname" type="text" maxlength="60" autocomplete="off">
+        <div class="knoepfe"><button id="shinzu" type="submit">Stockwerk hinzufügen</button></div>
+      </form>
+      <div class="knoepfe"><button id="szu" type="button" class="zweit">Schließen</button></div>
+    </div>
+  </section>
 </div>
 
 <script src="supabase.js"></script>
@@ -164,6 +200,7 @@
 <script src="logik.js"></script>
 <script src="leaflet.js"></script>
 <script src="karte.js"></script>
+<script src="grundriss.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

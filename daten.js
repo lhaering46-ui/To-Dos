@@ -97,6 +97,56 @@ async function grundstueckLoeschen(id) {
   bilderWeg(bilder.map(b => b.bildpfad));
 }
 
+// [{id, grundstueck_id, name, breite, laenge}], nach Name sortiert.
+function gebaeudeLaden() {
+  return datenAnfrage('Die Gebäude konnten nicht geladen werden.', () => db.from('gebaeude').select('id, grundstueck_id, name, breite, laenge').order('name'));
+}
+
+// Anlegen und Ändern in einem, die id kommt aus der App (wie bei Grundstücken). g hat genau die Felder von oben.
+function gebaeudeSpeichern(g) {
+  return datenAnfrage('Das Gebäude konnte nicht gespeichert werden.', () => db.from('gebaeude').upsert(g, { onConflict: 'id' }));
+}
+
+// Die Datenbank löscht Stockwerke und To-dos mit, die Bilder der To-dos aber nicht: die Pfade vorher holen.
+async function gebaeudeLoeschen(id) {
+  const fehler = 'Das Gebäude konnte nicht gelöscht werden.';
+  const ids = (await datenAnfrage(fehler, () => db.from('stockwerke').select('id').eq('gebaeude_id', id))).map(s => s.id);
+  const pfade = await bildpfadeVon(fehler, ids);
+  await datenAnfrage(fehler, () => db.from('gebaeude').delete().eq('id', id));
+  bilderWeg(pfade);
+}
+
+// Bildpfade aller To-dos (auch erledigter) in den Stockwerken mit diesen ids.
+async function bildpfadeVon(fehler, stockwerkIds) {
+  if (!stockwerkIds.length) return [];
+  const z = await datenAnfrage(fehler, () => db.from('todos').select('bildpfad').in('stockwerk_id', stockwerkIds).not('bildpfad', 'is', null));
+  return z.map(b => b.bildpfad);
+}
+
+// [{id, grundstueck_id, gebaeude_id, name, reihenfolge, plan}], nach reihenfolge (unten zuerst).
+function stockwerkeLaden() {
+  return datenAnfrage('Die Stockwerke konnten nicht geladen werden.', () =>
+    db.from('stockwerke').select('id, grundstueck_id, gebaeude_id, name, reihenfolge, plan').order('reihenfolge'));
+}
+
+// Anlegen und Ändern von Name und Reihenfolge. s = Stockwerk {id, grundstueck_id, gebaeude_id, name, reihenfolge} oder eine Liste davon
+// (eine Anfrage, also alles oder nichts). OHNE plan: der Upsert lässt die Spalte dann unangetastet, ein neues Stockwerk bekommt {}.
+function stockwerkSpeichern(s) {
+  return datenAnfrage('Das Stockwerk konnte nicht gespeichert werden.', () => db.from('stockwerke').upsert(s, { onConflict: 'id' }));
+}
+
+// Nur der Grundriss ändert sich.
+function stockwerkPlanSpeichern(id, plan) {
+  return datenAnfrage('Der Grundriss konnte nicht gespeichert werden.', () => db.from('stockwerke').update({ plan }).eq('id', id));
+}
+
+async function stockwerkLoeschen(id) {
+  const fehler = 'Das Stockwerk konnte nicht gelöscht werden.';
+  const pfade = await bildpfadeVon(fehler, [id]);
+  await datenAnfrage(fehler, () => db.from('stockwerke').delete().eq('id', id));
+  bilderWeg(pfade);
+}
+
 const TODO_SPALTEN = 'id, grundstueck_id, titel, beschreibung, bildpfad, faellig_am, wichtigkeit, material, breite, laenge';
 
 // Offene To-dos auf der Karte (ohne Stockwerk), älteste zuerst.

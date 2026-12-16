@@ -1,7 +1,7 @@
 // VERSION wird von docs\hochladen.ps1 ersetzt. 'lokal' = Entwicklung: der Worker fasst dann nichts an.
-const VERSION = '20261216155347';
+const VERSION = '20261216164624';
 const CACHE = 'todos-' + VERSION;
-const DATEIEN = ['index.html', 'app.js', 'daten.js', 'bild.js', 'logik.js', 'karte.js', 'stil.css', 'leaflet.css', 'leaflet.js', 'supabase.js', 'manifest.json', 'icon.png'];
+const DATEIEN = ['index.html', 'app.js', 'daten.js', 'bild.js', 'logik.js', 'karte.js', 'grundriss.js', 'grundriss.css', 'stil.css', 'leaflet.css', 'leaflet.js', 'supabase.js', 'manifest.json', 'icon.png'];
 
 self.addEventListener('install', e => {
   // cache: 'reload' umgeht den HTTP-Zwischenspeicher (GitHub Pages: 10 Minuten)

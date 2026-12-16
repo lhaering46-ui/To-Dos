@@ -71,8 +71,8 @@ button.gefahr:hover:not(:disabled) { color: #fff; background: var(--rot); border
 
 :focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
 
-#fehler, #speicherfehler, #gfehler, #zfehler, #tfehler, #lfehler { margin: .75rem 0 0; padding: .5rem .75rem; color: var(--rot); background: var(--rot-hell); border-radius: 8px; }
-#fehler:empty, #speicherfehler:empty, #gfehler:empty, #zfehler:empty, #tfehler:empty, #lfehler:empty { display: none; }
+#fehler, #speicherfehler, #gfehler, #zfehler, #tfehler, #lfehler, #gebfehler, #gebffehler, #sfehler { margin: .75rem 0 0; padding: .5rem .75rem; color: var(--rot); background: var(--rot-hell); border-radius: 8px; }
+#fehler:empty, #speicherfehler:empty, #gfehler:empty, #zfehler:empty, #tfehler:empty, #lfehler:empty, #gebfehler:empty, #gebffehler:empty, #sfehler:empty { display: none; }
 
 /* Startansicht */
 header {
@@ -99,41 +99,48 @@ header h1 { color: var(--gruen); }
 /* Leiste unter der Karte: eigener Platz, verdeckt also weder Karte noch Quellenangabe */
 #leiste { padding: .5rem 1rem; background: #fff; border-top: 1px solid var(--rand); overflow: auto; }
 #leiste p { margin: 0; }
-#laden, #bereichsknoepfe, #grundstueck, #zeichnen, #setzen, #einrichten { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+#laden, #bereichsknoepfe, #grundstueck, #gebaeude, #gebform, #zeichnen, #setzen, #einrichten { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 #einrichten label { display: inline; margin: 0 .5rem 0 0; }
 #umkreis { width: 6rem; }
 #umkreis:invalid { border-color: var(--rot); }
-#speicherfehler, #gfehler, #zfehler, #gname, #gzahl, #zeichnen > p, #zeichnen > div { flex-basis: 100%; }
-#gzahl { font-size: .95rem; color: var(--grau); }
-#gname { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-#zhinweis { font-size: .95rem; line-height: 1.3; }
-#zeichnen > div { display: flex; align-items: center; gap: .5rem; min-width: 0; }
-#zeichnen label { margin: 0; }
-#name { flex: 1; width: auto; min-width: 0; max-width: 24rem; }
-#bereichsknoepfe, #grundstueck, #zeichnen { gap: .5rem; }
-#grundstueck button, #zeichnen button { padding-inline: .75rem; }
+#speicherfehler, #gfehler, #zfehler, #gebfehler, #gebffehler, #gname, #gzahl, #gebname, #gebzahl, #zeichnen > p, #zeichnen > div, #gebform > p, #gebform > div { flex-basis: 100%; }
+#gzahl, #gebzahl { font-size: .95rem; color: var(--grau); }
+#gname, #gebname { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#zhinweis, #gebfhinweis { font-size: .95rem; line-height: 1.3; }
+#zeichnen > div, #gebform > div { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+#zeichnen label, #gebform label { margin: 0; }
+#name, #gebfname { flex: 1; width: auto; min-width: 0; max-width: 24rem; }
+#bereichsknoepfe, #grundstueck, #gebaeude, #gebform, #zeichnen { gap: .5rem; }
+#grundstueck button, #gebaeude button, #gebform button, #zeichnen button { padding-inline: .75rem; }
 #bereichsknoepfe button { padding-inline: .5rem; }
 
 /* Grundstücke und Zeichnung auf der Karte; die Elemente selbst sind die Tippfläche, der sichtbare Punkt kommt aus ::after */
 .grundstueck-name { font-weight: 600; }
 .grundstueck-name .gname { display: inline-block; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .grundstueck-name .zahl { display: inline-block; min-width: 1.5em; margin-left: .3rem; padding: 0 .3em; border-radius: 1em; color: #fff; background: #a85a06; text-align: center; vertical-align: bottom; }
-.grundstueck-punkt::after, .ecke::after, .kantenmitte::after, .todo-punkt::after { content: ""; position: absolute; border-radius: 50%; box-sizing: border-box; }
+.grundstueck-punkt::after, .gebaeude-punkt::before, .gebaeude-punkt::after, .ecke::after, .kantenmitte::after, .todo-punkt::after { content: ""; position: absolute; border-radius: 50%; box-sizing: border-box; }
 /* To-do-Punkte: Farbe nach Wichtigkeit */
 .todo-punkt::after { inset: 11px; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
 .todo-punkt.hoch::after { background: #c62828; }
 .todo-punkt.normal::after { background: #1565c0; }
 .todo-punkt.niedrig::after { background: #6b7b73; }
 .todo-name { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; }
+/* Gebäude: braunes Haus (Silhouette), anders als die runden To-do-Punkte; aktiv = orange und größer */
+.gebaeude-punkt::before, .gebaeude-punkt::after { border-radius: 0; clip-path: polygon(50% 0, 100% 42%, 100% 100%, 0 100%, 0 42%); }
+.gebaeude-punkt::before { inset: 6px; background: #fff; }
+.gebaeude-punkt::after { inset: 9px; background: #7a4a1e; }
+.gebaeude-punkt.aktiv::before { inset: 3px; }
+.gebaeude-punkt.aktiv::after { inset: 6px; background: var(--orange); }
+.gebaeude-name { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .grundstueck-punkt::after { inset: 14px; background: var(--gruen); border: 2px solid #fff; }
 .ecke::after { inset: 9px; background: #fff; border: 3px solid var(--orange); }
 .ecke.aktiv::after { inset: 6px; background: var(--orange); border: 3px solid #fff; box-shadow: 0 0 0 2px var(--orange); }
 .kantenmitte::after { inset: 13px; background: #fff; border: 2px solid var(--orange); opacity: .85; }
 
 /* To-do-Formular: ganzer Bildschirm über Karte und Leiste (Leaflet liegt bis z-index 1000) */
-#todo, #liste { position: fixed; inset: 0; z-index: 2000; overflow: auto; background: var(--gruen-hell); padding: 1rem; }
-#tfelder, #lfelder { min-width: 0; max-width: 36rem; margin: 0 auto; padding: 1rem 1.25rem 1.25rem; background: #fff; border: 1px solid var(--rand); border-radius: 12px; }
-#tfelder h2, #lfelder h2 { margin: 0; font-size: 1.35rem; color: var(--gruen); }
+#todo, #liste, #stockwerke { position: fixed; inset: 0; z-index: 2000; overflow: auto; background: var(--gruen-hell); padding: 1rem; }
+#tfelder, #lfelder, #sfelder { min-width: 0; max-width: 36rem; margin: 0 auto; padding: 1rem 1.25rem 1.25rem; background: #fff; border: 1px solid var(--rand); border-radius: 12px; }
+#tfelder h2, #lfelder h2, #sfelder h2 { margin: 0; font-size: 1.35rem; color: var(--gruen); }
 #lreiter button { flex: 1; }
 #lfelder h2 { margin-bottom: .5rem; }
 #lstatus { margin: .75rem 0 .25rem; color: var(--grau); }
@@ -150,6 +157,19 @@ button.ltext:hover:not(:disabled) { color: var(--text); background: var(--gruen-
 .wpunkt.normal { background: #1565c0; }
 .wpunkt.niedrig { background: #6b7b73; }
 #lzeilen li > button:not(.ltext) { flex: none; align-self: stretch; }
+/* Stockwerke: je Zeile Name und darunter die Knöpfe */
+#sfelder h2 { margin-bottom: .5rem; overflow-wrap: anywhere; }
+#sstatus { margin: .75rem 0 .25rem; color: var(--grau); }
+#sstatus:empty { display: none; }
+#szeilen { list-style: none; margin: 0; padding: 0; }
+#szeilen li { margin-top: .5rem; padding: .5rem .75rem; border: 1px solid var(--rand); border-radius: 8px; }
+.sname { font-weight: 600; overflow-wrap: anywhere; }
+#szeilen .knoepfe { margin-top: .25rem; }
+#szeilen button { padding-inline: .75rem; }
+#szeilen form { display: flex; flex-wrap: wrap; gap: .5rem; }
+#szeilen input { flex: 1 1 10rem; min-width: 0; }
+#sneu { margin-top: 1rem; }
+#sfelder > .knoepfe:last-child { margin-top: 1rem; }
 #tfelder h3 { margin: 1.25rem 0 .25rem; font-size: 1.05rem; }
 #tfelder p { margin: 0; }
 textarea, select { width: 100%; padding: .5rem .75rem; font: inherit; color: inherit; border: 1px solid var(--grau); border-radius: 8px; background: #fff; }
@@ -185,13 +205,13 @@ textarea { resize: vertical; }
   #start { display: grid; grid-template-columns: 1fr 15rem; grid-template-rows: auto minmax(0, 1fr); }
   header { grid-column: 1 / -1; }
   #leiste { border-top: 0; border-left: 1px solid var(--rand); }
-  #laden, #bereichsknoepfe, #grundstueck, #setzen { flex-direction: column; align-items: stretch; }
-  #todo, #liste { padding: .5rem; }
+  #laden, #bereichsknoepfe, #grundstueck, #gebaeude, #setzen { flex-direction: column; align-items: stretch; }
+  #todo, #liste, #stockwerke { padding: .5rem; }
   #einrichten { gap: .5rem; }
   #einrichten > p, #einrichten > div { flex: 1 1 100%; }
   #einrichten button { flex: 1 1 0; padding-inline: .5rem; }
   #einrichten label { display: block; margin: 0 0 .25rem; }
   #umkreis { width: 100%; }
-  #zeichnen button { flex: 1 1 100%; }
-  #speicherfehler, #gfehler, #zfehler, #zhinweis, #ladetext { font-size: .9rem; line-height: 1.3; }
+  #zeichnen button, #gebform button { flex: 1 1 100%; }
+  #speicherfehler, #gfehler, #zfehler, #zhinweis, #gebfehler, #gebffehler, #gebfhinweis, #ladetext { font-size: .9rem; line-height: 1.3; }
 }

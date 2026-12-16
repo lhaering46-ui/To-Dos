@@ -20,6 +20,7 @@ const bereichKreis = L.layerGroup(); // gespeicherter Startbereich
 const entwurfKreis = L.layerGroup(); // Mitte und Umkreis während der Einrichtung
 const grundstueckGruppe = L.layerGroup(); // gespeicherte Grundstücke
 const zeichnungGruppe = L.layerGroup();   // Umriss, Ecken und Kantenmitten beim Anlegen/Ändern
+const gebaeudeGruppe = L.layerGroup();    // Gebäude des ausgewählten Grundstücks (unter den To-do-Punkten)
 const todoGruppe = L.layerGroup();        // To-do-Punkte des ausgewählten Grundstücks
 let letzteUebersicht = null;              // [liste, beiAuswahl, zahlen]: zoomend zeichnet sie neu
 let aktuelleZeichnung = null, zeichnungLinie, zeichnungEcken = [], zeichnungMitten = [];
@@ -39,6 +40,7 @@ function karteStarten() {
   // Leaflet merkt nur Fenstergrößen, nicht, dass die Leiste unter der Karte höher oder niedriger wird (oder die Karte wieder sichtbar).
   new ResizeObserver(() => karte.invalidateSize()).observe(document.getElementById('karte'));
   grundstueckGruppe.addTo(karte);
+  gebaeudeGruppe.addTo(karte);
   todoGruppe.addTo(karte);
   bereichKreis.addTo(karte);
   entwurfKreis.addTo(karte);
@@ -168,6 +170,22 @@ function karteTodos(liste, beiAuswahl) {
     m.bindTooltip(titel, { permanent: true, direction: 'right', offset: [12, 0], className: 'todo-name', interactive: antippbar });
     if (antippbar) { m.on('click', () => beiAuswahl(t.id)); m.getTooltip().on('click', () => beiAuswahl(t.id)); }
     m.addTo(todoGruppe);
+  }
+}
+
+// liste = [{id, name, breite, laenge}]; beiAuswahl(id) oder null = nicht antippbar. aktiv = id des hervorgehobenen Gebäudes.
+// Nur das Symbol ist antippbar, das Namensschild nicht: es läge sonst über To-do-Punkten daneben.
+function karteGebaeude(liste, beiAuswahl, aktiv = null) {
+  if (!karte) return;
+  gebaeudeGruppe.clearLayers();
+  const antippbar = !!beiAuswahl;
+  for (const g of liste) {
+    const m = L.marker([g.breite, g.laenge], { icon: L.divIcon({ className: 'gebaeude-punkt' + (g.id === aktiv ? ' aktiv' : ''), iconSize: [44, 44] }), title: g.name, interactive: antippbar, keyboard: antippbar });
+    const name = document.createElement('span'); // Element statt String, siehe oben
+    name.textContent = g.name;
+    m.bindTooltip(name, { permanent: true, direction: 'bottom', offset: [0, 22], className: 'gebaeude-name', interactive: false });
+    if (antippbar) m.on('click', () => beiAuswahl(g.id));
+    m.addTo(gebaeudeGruppe);
   }
 }
 

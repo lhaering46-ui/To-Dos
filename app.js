@@ -18,6 +18,12 @@ let listeAnsicht = 'offen'; // 'offen' | 'archiv'
 let archiv = null;      // erledigte To-dos, null = noch nicht geladen (wird bei jedem Öffnen der Liste neu geholt)
 let bildArbeit = 0;     // Fotos, die gerade verkleinert werden
 let vorschauUrl = null; // Adresse des neuen Fotos im Speicher des Browsers
+let gebaeude = [];      // [{id, grundstueck_id, name, breite, laenge}], nach Name sortiert
+let stockwerke = [];    // [{id, grundstueck_id, gebaeude_id, name, reihenfolge, plan}]
+let gewGeb = null;      // id des ausgewählten Gebäudes
+let gebForm = null;     // beim Setzen/Ändern eines Gebäudes: {id, neu, breite, laenge} (breite null = Stelle noch nicht angetippt)
+let umbenennen = null;  // id des Stockwerks, dessen Name gerade in der Zeile bearbeitet wird
+let neuId = null;       // id des Stockwerks, das gerade angelegt wird (bleibt nach einem Fehler gleich)
 
 // Ansicht umschalten. Beide Ansichten sind anfangs versteckt, daher blitzt nichts auf.
 beiSitzungsaenderung(sitzung => {
@@ -27,11 +33,14 @@ beiSitzungsaenderung(sitzung => {
   const neu = sitzung ? sitzung.user.id : null;
   if (neu === konto) return;
   konto = neu; stand++; bereich = mitte = gewaehlt = zeichnung = bearbeitet = null; grundstuecke = []; todos = []; archiv = null; speichert = false;
-  $('liste').hidden = true;
+  gebaeude = []; stockwerke = []; gewGeb = gebForm = umbenennen = neuId = null;
+  $('liste').hidden = $('stockwerke').hidden = true;
+  grundrissSchliessen(); // ohne Rückfrage
   $('name').value = $('gname').textContent = $('zfehler').textContent = $('gfehler').textContent = '';
+  $('gebfname').value = $('sname').value = $('gebffehler').textContent = $('gebfehler').textContent = $('sfehler').textContent = '';
   vorschauWeg();
   if (neu) karteStarten();
-  karteTippen(null); karteZeigen(null); karteEntwurf(null); karteGrundstuecke([]); karteZeichnung(null); karteTodos([], null);
+  karteTippen(null); karteZeigen(null); karteEntwurf(null); karteGrundstuecke([]); karteZeichnung(null); karteTodos([], null); karteGebaeude([]);
   if (!neu) return;
   karteAusschnitt(null);
   // Nicht im Rückruf abwarten: supabase-js verklemmt sich sonst (Supabase-Doku).
@@ -41,7 +50,7 @@ beiSitzungsaenderung(sitzung => {
 
 // Unter der Karte zeigt die Leiste genau eine dieser Gruppen.
 function leisteZeigen(name) {
-  for (const id of ['laden', 'bereichsknoepfe', 'grundstueck', 'zeichnen', 'setzen', 'einrichten', 'todo']) $(id).hidden = id !== name;
+  for (const id of ['laden', 'bereichsknoepfe', 'grundstueck', 'gebaeude', 'gebform', 'zeichnen', 'setzen', 'einrichten', 'todo']) $(id).hidden = id !== name;
 }
 
 // {grundstueck_id: Zahl der offenen To-dos}
@@ -57,22 +66,22 @@ async function bereichLaden() {
   $('ladetext').textContent = 'Startbereich wird geladen …';
   $('nochmal').hidden = true;
   let geladen, fehler;
-  try { geladen = await Promise.all([startbereichLaden(), grundstueckeLaden(), todosLaden()]); } catch (x) { fehler = x.message; }
+  try { geladen = await Promise.all([startbereichLaden(), grundstueckeLaden(), todosLaden(), gebaeudeLaden(), stockwerkeLaden()]); } catch (x) { fehler = x.message; }
   if (mein !== stand) return;
   if (fehler) { // Fehler ist nicht "noch kein Startbereich": nichts einrichten, sonst würde man ihn überschreiben
     $('ladetext').textContent = fehler;
     $('nochmal').hidden = false;
     return;
   }
-  [bereich, grundstuecke, todos] = geladen;
+  [bereich, grundstuecke, todos, gebaeude, stockwerke] = geladen;
   if (bereich) ansehen(); else einrichten();
 }
 
 // Übersicht: Startbereich und alle Grundstücke, antippbar.
 function ansehen() {
-  gewaehlt = zeichnung = null;
+  gewaehlt = zeichnung = gewGeb = gebForm = null;
   leisteZeigen('bereichsknoepfe'); // zuerst: die Karte wird dadurch höher, der Ausschnitt braucht die neue Größe
-  karteTippen(null); karteEntwurf(null); karteZeichnung(null); karteTodos([], null); karteZeigen(bereich);
+  karteTippen(null); karteEntwurf(null); karteZeichnung(null); karteTodos([], null); karteGebaeude([]); karteZeigen(bereich);
   karteGrundstuecke(grundstuecke, auswaehlen, offeneZahlen()); karteAusschnitt(bereich);
 }
 
@@ -80,7 +89,7 @@ const gewaehltesGrundstueck = () => grundstuecke.find(g => g.id === gewaehlt);
 
 function auswaehlen(id) {
   if (speichert) return; // während des Löschens
-  gewaehlt = id; zeichnung = null;
+  gewaehlt = id; zeichnung = gewGeb = gebForm = null;
   const g = gewaehltesGrundstueck(), n = todosHier().length;
   $('gname').textContent = g.name;
   $('gzahl').textContent = n ? `${n} offene${n === 1 ? 's' : ''} To-do${n === 1 ? '' : 's'}` : 'Noch keine To-dos.';
@@ -88,6 +97,7 @@ function auswaehlen(id) {
   grundstueckKnoepfeSperren(); // Abmelden mitten im Löschen ließe sie sonst gesperrt
   leisteZeigen('grundstueck');
   karteTippen(null); karteEntwurf(null); karteZeichnung(null); karteGrundstuecke(grundstuecke, auswaehlen, offeneZahlen(), id);
+  karteGebaeude(gebaeudeHier(), gebaeudeWaehlen);
   karteTodos(todosHier(), formOeffnen);
   karteAufUmriss(g.umriss);
 }
@@ -110,6 +120,7 @@ function zeichnungStarten(g) {
   });
   karteGrundstuecke(grundstuecke.filter(x => !g || x.id !== g.id), null); // das geänderte nur als Zeichnung
   karteTodos([], null); // To-do-Punkte würden Ecken verdecken
+  karteGebaeude([]);
   leisteZeigen('zeichnen');
   zeichnungZeigen();
 }
@@ -202,8 +213,274 @@ $('gloeschen').addEventListener('click', async () => {
   if (fehler) { $('gfehler').textContent = fehler; return; }
   grundstuecke = grundstuecke.filter(x => x.id !== g.id);
   todos = todos.filter(t => t.grundstueck_id !== g.id);
+  gebaeude = gebaeude.filter(x => x.grundstueck_id !== g.id); // Gebäude und Stockwerke fallen in der Datenbank mit weg
+  stockwerke = stockwerke.filter(s => s.grundstueck_id !== g.id);
   ansehen();
 });
+
+// ---------- Gebäude und Stockwerke ----------
+
+const gebaeudeHier = () => gebaeude.filter(g => g.grundstueck_id === gewaehlt);
+const gewaehltesGebaeude = () => gebaeude.find(g => g.id === gewGeb);
+const stockwerkeVon = id => stockwerke.filter(s => s.gebaeude_id === id);
+const nachName = (a, b) => a.name.localeCompare(b.name, 'de');
+
+// Vorschlag für den Namen eines neuen Stockwerks: Erdgeschoss, 1. Obergeschoss, … (der erste, der noch nicht vergeben ist).
+function stockwerkVorschlag(liste) {
+  const namen = liste.map(s => s.name);
+  for (let i = 0; ; i++) {
+    const name = i ? `${i}. Obergeschoss` : 'Erdgeschoss';
+    if (!namen.includes(name)) return name;
+  }
+}
+
+const gebaeudeKnoepfeSperren = () => { for (const b of document.querySelectorAll('#grundstueck button, #gebaeude button')) b.disabled = speichert; };
+
+// Gebäude antippen (oder nach dem Speichern): Name, Zahl der Stockwerke, Knöpfe.
+function gebaeudeWaehlen(id) {
+  const g = gebaeude.find(x => x.id === id);
+  if (speichert || !g) return;
+  gewGeb = id; gebForm = null;
+  const n = stockwerkeVon(id).length;
+  $('gebname').textContent = g.name;
+  $('gebzahl').textContent = n ? `${n} Stockwerk${n === 1 ? '' : 'e'}` : 'Noch keine Stockwerke.';
+  $('gebfehler').textContent = '';
+  gebaeudeKnoepfeSperren(); // Abmelden mitten im Löschen ließe sie sonst gesperrt
+  leisteZeigen('gebaeude');
+  karteTippen(null); karteEntwurf(null); karteZeichnung(null);
+  karteGrundstuecke(grundstuecke, auswaehlen, offeneZahlen(), gewaehlt);
+  karteGebaeude(gebaeudeHier(), gebaeudeWaehlen, id);
+  karteTodos(todosHier(), formOeffnen);
+}
+
+// g = Gebäude zum Ändern (Name, Stelle); ohne g wird ein neues angelegt, die Stelle kommt durch Antippen.
+function gebaeudeFormStarten(g) {
+  if (speichert) return;
+  gebForm = { id: g ? g.id : crypto.randomUUID(), neu: !g, breite: g ? g.breite : null, laenge: g ? g.laenge : null };
+  gewGeb = g ? g.id : null;
+  $('gebfhinweis').textContent = g ? 'Ändere den Namen. Tippe auf die Karte, wenn das Gebäude woandershin soll.' : 'Tippe auf die Stelle des Gebäudes.';
+  $('gebfname').value = g ? g.name : '';
+  $('gebffehler').textContent = '';
+  karteTippen(l => { if (!speichert) { gebForm.breite = l.lat; gebForm.laenge = l.lng; gebaeudeFormZeigen(); } });
+  karteGrundstuecke(grundstuecke, null, offeneZahlen(), gewaehlt); // nicht antippbar, das Tippen geht an die Karte
+  karteTodos(todosHier(), null);
+  leisteZeigen('gebform');
+  gebaeudeFormZeigen();
+}
+
+// Das Gebäude erscheint (hervorgehoben) an der gewählten Stelle, mit dem Namen aus dem Feld.
+function gebaeudeFormZeigen() {
+  const f = gebForm, gesetzt = f.breite !== null, name = $('gebfname').value.trim();
+  $('gebfspeichern').disabled = speichert || !gesetzt || !name;
+  $('gebfname').disabled = $('gebfabbrechen').disabled = speichert;
+  karteGebaeude([...gebaeudeHier().filter(g => g.id !== f.id), ...(gesetzt ? [{ id: f.id, name: name || 'Neues Gebäude', breite: f.breite, laenge: f.laenge }] : [])], null, f.id);
+}
+
+$('gebneu').addEventListener('click', () => gebaeudeFormStarten());
+$('gebaendern').addEventListener('click', () => gebaeudeFormStarten(gewaehltesGebaeude()));
+$('gebzurueck').addEventListener('click', () => auswaehlen(gewaehlt));
+$('gebfname').addEventListener('input', gebaeudeFormZeigen);
+$('gebfabbrechen').addEventListener('click', () => { if (!speichert) gebForm.neu ? auswaehlen(gewaehlt) : gebaeudeWaehlen(gebForm.id); });
+
+$('gebform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = gebForm, name = $('gebfname').value.trim();
+  if (speichert || !f || f.breite === null || !name) return;
+  const mein = stand;
+  const neu = { id: f.id, grundstueck_id: gewaehlt, name, breite: f.breite, laenge: f.laenge };
+  speichert = true;
+  $('gebffehler').textContent = '';
+  gebaeudeFormZeigen();
+  let fehler;
+  try { await gebaeudeSpeichern(neu); } catch (x) { fehler = x.message; }
+  if (mein !== stand) return;
+  speichert = false;
+  if (fehler) { $('gebffehler').textContent = fehler; gebaeudeFormZeigen(); return; } // Eingaben bleiben stehen
+  gebaeude = [...gebaeude.filter(g => g.id !== neu.id), neu].sort(nachName);
+  gebaeudeWaehlen(neu.id);
+});
+
+$('gebloeschen').addEventListener('click', async () => {
+  const g = gewaehltesGebaeude();
+  if (speichert || !g || !confirm(`Gebäude „${g.name}“ löschen? Alle Stockwerke, Grundrisse und To-dos darin werden mitgelöscht. Das lässt sich nicht rückgängig machen.`)) return;
+  const mein = stand;
+  speichert = true;
+  $('gebfehler').textContent = '';
+  gebaeudeKnoepfeSperren();
+  let fehler;
+  try { await gebaeudeLoeschen(g.id); } catch (x) { fehler = x.message; }
+  if (mein !== stand) return;
+  speichert = false;
+  gebaeudeKnoepfeSperren();
+  if (fehler) { $('gebfehler').textContent = fehler; return; }
+  gebaeude = gebaeude.filter(x => x.id !== g.id);
+  stockwerke = stockwerke.filter(s => s.gebaeude_id !== g.id);
+  auswaehlen(gewaehlt);
+});
+
+// ---------- Stockwerke ----------
+
+function stockwerkeOeffnen() {
+  const g = gewaehltesGebaeude();
+  if (speichert || !g) return;
+  umbenennen = neuId = null;
+  $('stitel').textContent = `${g.name}: Stockwerke`;
+  $('sfehler').textContent = '';
+  $('sname').value = stockwerkVorschlag(stockwerkeVon(g.id));
+  $('stockwerke').hidden = false;
+  $('stockwerke').scrollTop = 0;
+  stockwerkeZeigen();
+}
+
+function stockwerkeSchliessen() {
+  if (speichert) return;
+  $('stockwerke').hidden = true;
+  gebaeudeWaehlen(gewGeb); // die Zahl der Stockwerke hat sich vielleicht geändert
+}
+
+// Sperrt bzw. entsperrt alles in der Ansicht; ↑ am obersten und ↓ am untersten Stockwerk bleiben gesperrt (data-fest).
+function stockwerkeSperren() {
+  for (const e of $('stockwerke').querySelectorAll('button, input')) e.disabled = speichert || e.dataset.fest === '1';
+}
+
+const sKnopf = (text, label, klasse, beiKlick, fest) => {
+  const b = Object.assign(document.createElement('button'), { type: 'button', className: klasse, textContent: text });
+  b.setAttribute('aria-label', label);
+  if (fest) b.dataset.fest = '1';
+  b.addEventListener('click', beiKlick);
+  return b;
+};
+
+// Von oben nach unten: das höchste Stockwerk zuerst.
+function stockwerkeZeigen() {
+  const liste = stockwerkeVon(gewGeb).sort((a, b) => b.reihenfolge - a.reihenfolge);
+  $('sstatus').textContent = liste.length ? '' : 'Noch keine Stockwerke.';
+  $('szeilen').replaceChildren(...liste.map((s, i) => {
+    const li = document.createElement('li');
+    if (umbenennen === s.id) { // Eingabe in der Zeile statt window.prompt
+      const f = document.createElement('form'), feld = Object.assign(document.createElement('input'), { type: 'text', value: s.name, maxLength: 60, autocomplete: 'off' });
+      feld.setAttribute('aria-label', 'Neuer Name');
+      const ok = Object.assign(document.createElement('button'), { type: 'submit', textContent: 'Speichern' });
+      f.addEventListener('submit', async e => { e.preventDefault(); if (feld.value.trim()) stockwerkAendern(s, { name: feld.value.trim() }); });
+      f.append(feld, ok, sKnopf('Abbrechen', 'Umbenennen abbrechen', 'zweit', () => { if (!speichert) { umbenennen = null; stockwerkeZeigen(); } }));
+      li.append(f);
+      setTimeout(() => feld.focus(), 0);
+    } else {
+      const name = document.createElement('div');
+      name.className = 'sname';
+      name.textContent = s.name;
+      const k = document.createElement('div');
+      k.className = 'knoepfe';
+      k.append(sKnopf('Grundriss', `Grundriss von ${s.name}`, '', () => grundrissStarten(s)),
+        sKnopf('↑', 'Nach oben', 'zweit', () => stockwerkTauschen(s, 1), i === 0),
+        sKnopf('↓', 'Nach unten', 'zweit', () => stockwerkTauschen(s, -1), i === liste.length - 1),
+        sKnopf('Umbenennen', `${s.name} umbenennen`, 'zweit', () => { if (!speichert) { umbenennen = s.id; stockwerkeZeigen(); } }),
+        sKnopf('Löschen', `${s.name} löschen`, 'gefahr', () => stockwerkLoeschenFragen(s)));
+      li.append(name, k);
+    }
+    return li;
+  }));
+  stockwerkeSperren();
+}
+
+// Nur die Felder, die die Datenbank für Name und Reihenfolge braucht; der Plan wird nie mitgeschickt.
+const stockwerkFelder = (s, aenderung) => ({ id: s.id, grundstueck_id: s.grundstueck_id, gebaeude_id: s.gebaeude_id, name: s.name, reihenfolge: s.reihenfolge, ...aenderung });
+
+// Speichert Stockwerke (neu oder geändert) in einer Anfrage und übernimmt sie lokal; der Plan eines vorhandenen bleibt, ein neues bekommt {}.
+// true = gespeichert. Bei einem Fehler bleibt alles, wie es war (die Meldung steht oben).
+async function stockwerkeSpeichernUndUebernehmen(felder) {
+  const mein = stand;
+  speichert = true;
+  $('sfehler').textContent = '';
+  stockwerkeSperren();
+  let fehler;
+  try { await stockwerkSpeichern(felder); } catch (x) { fehler = x.message; }
+  if (mein !== stand) return false;
+  speichert = false;
+  stockwerkeSperren();
+  if (fehler) { $('sfehler').textContent = fehler; return false; }
+  for (const f of felder) {
+    const s = stockwerke.find(x => x.id === f.id);
+    if (s) Object.assign(s, f); else stockwerke.push({ ...f, plan: {} });
+  }
+  return true;
+}
+
+async function stockwerkAendern(s, aenderung) {
+  if (speichert) return;
+  if (await stockwerkeSpeichernUndUebernehmen([stockwerkFelder(s, aenderung)])) { umbenennen = null; stockwerkeZeigen(); }
+}
+
+// richtung 1 = nach oben (höhere reihenfolge). Tauscht mit dem Nachbarn; gleiche Werte werden dabei auseinandergezogen.
+async function stockwerkTauschen(s, richtung) {
+  if (speichert) return;
+  const liste = stockwerkeVon(s.gebaeude_id).sort((a, b) => b.reihenfolge - a.reihenfolge);
+  const n = liste[liste.indexOf(s) - richtung];
+  if (!n) return;
+  const felder = s.reihenfolge === n.reihenfolge
+    ? [stockwerkFelder(s, { reihenfolge: s.reihenfolge + richtung })]
+    : [stockwerkFelder(s, { reihenfolge: n.reihenfolge }), stockwerkFelder(n, { reihenfolge: s.reihenfolge })];
+  if (await stockwerkeSpeichernUndUebernehmen(felder)) stockwerkeZeigen();
+}
+
+async function stockwerkLoeschenFragen(s) {
+  if (speichert || !confirm(`Stockwerk „${s.name}“ löschen? Der Grundriss und alle To-dos darin werden mitgelöscht. Das lässt sich nicht rückgängig machen.`)) return;
+  const mein = stand;
+  speichert = true;
+  $('sfehler').textContent = '';
+  stockwerkeSperren();
+  let fehler;
+  try { await stockwerkLoeschen(s.id); } catch (x) { fehler = x.message; }
+  if (mein !== stand) return;
+  speichert = false;
+  if (fehler) { $('sfehler').textContent = fehler; stockwerkeSperren(); return; }
+  stockwerke = stockwerke.filter(x => x.id !== s.id);
+  if (umbenennen === s.id) umbenennen = null;
+  stockwerkeZeigen();
+}
+
+$('gebstock').addEventListener('click', stockwerkeOeffnen);
+$('szu').addEventListener('click', stockwerkeSchliessen);
+
+$('sneu').addEventListener('submit', async e => {
+  e.preventDefault();
+  const g = gewaehltesGebaeude(), name = $('sname').value.trim();
+  if (speichert || !g || !name) return;
+  neuId = neuId || crypto.randomUUID(); // bleibt nach einem Fehler gleich: ein zweiter Versuch legt nichts doppelt an
+  const liste = stockwerkeVon(g.id);
+  const neu = { id: neuId, grundstueck_id: g.grundstueck_id, gebaeude_id: g.id, name, reihenfolge: Math.max(-1, ...liste.map(s => s.reihenfolge)) + 1 };
+  if (!(await stockwerkeSpeichernUndUebernehmen([neu]))) return; // Eingabe bleibt stehen
+  neuId = null;
+  $('sname').value = stockwerkVorschlag(stockwerkeVon(g.id));
+  stockwerkeZeigen();
+});
+
+// ---------- Grundriss ----------
+
+// Der Editor (grundriss.js) liegt über allem. Er bekommt den Plan, die App speichert, was er zurückgibt.
+function grundrissStarten(s) {
+  const g = gewaehltesGebaeude();
+  if (speichert || !g) return;
+  const mein = stand;
+  try {
+    grundrissOeffnen({
+      titel: `${g.name} · ${s.name}`,
+      plan: structuredClone(s.plan),
+      bearbeitbar: matchMedia('(pointer: fine)').matches, // Zeichnen nur am PC, am Handy nur ansehen
+      speichern: async plan => {
+        if (speichert) throw new Error('Es läuft schon eine Speicherung. Bitte warte kurz.');
+        speichert = true;
+        stockwerkeSperren();
+        try { await stockwerkPlanSpeichern(s.id, plan); }
+        finally { if (mein === stand) { speichert = false; stockwerkeSperren(); } }
+        const x = mein === stand && stockwerke.find(y => y.id === s.id);
+        if (x) x.plan = structuredClone(plan);
+      },
+      beiSchliessen: () => { if (mein === stand) stockwerkeZeigen(); },
+    });
+  } catch (x) { $('sfehler').textContent = x.message; }
+}
+
 
 // ---------- To-dos ----------
 
@@ -212,6 +489,7 @@ function setzenStarten() {
   leisteZeigen('setzen');
   karteGrundstuecke(grundstuecke, null, offeneZahlen()); // nicht antippbar, das Tippen geht an die Karte
   karteTodos(todosHier().filter(t => !bearbeitet || t.id !== bearbeitet.id), null);
+  karteGebaeude(gebaeudeHier(), null);
   karteEntwurf(bearbeitet && [bearbeitet.breite, bearbeitet.laenge]);
   karteTippen(l => {
     if (!bearbeitet) return formOeffnen(null, l);
@@ -548,7 +826,8 @@ $('abmelden').addEventListener('click', abmelden);
 if ('serviceWorker' in navigator) {
   const hatteWorker = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hatteWorker && $('zeichnen').hidden && $('todo').hidden && $('setzen').hidden && $('liste').hidden) location.reload();
+    if (hatteWorker && $('zeichnen').hidden && $('todo').hidden && $('setzen').hidden && $('liste').hidden
+      && $('gebform').hidden && $('stockwerke').hidden && (!$('grundriss') || $('grundriss').hidden)) location.reload();
   });
   navigator.serviceWorker.register('sw.js');
 }
