@@ -10,20 +10,25 @@ const db = SUPABASE_URL && SUPABASE_SCHLUESSEL
   ? supabase.createClient(SUPABASE_URL, SUPABASE_SCHLUESSEL, { auth: { storageKey: SPEICHERNAME } })
   : null;
 
+const NICHT_EINGERICHTET = 'Die App ist noch nicht eingerichtet: Supabase-Adresse und Schlüssel fehlen in daten.js.';
+
+// Gemeinsam für Anmeldung und Daten: Server weg oder kein Netz.
+function verbindungsText() {
+  return navigator.onLine
+    ? 'Der Server ist nicht erreichbar. Vielleicht ist das Supabase-Projekt pausiert (nach einer Woche ohne Nutzung). Dann auf der Supabase-Webseite neu starten.'
+    : 'Kein Internet. Bitte prüfe die Verbindung und versuche es noch einmal.';
+}
+
 function fehlerText(e) {
   if (e.code === 'invalid_credentials') return 'E-Mail oder Passwort stimmt nicht.';
   if (e.status === 429) return 'Zu viele Versuche. Bitte warte ein paar Minuten und versuche es dann noch einmal.';
-  if (e.name === 'AuthRetryableFetchError' || e.name === 'AuthUnknownError' || e.status >= 500) {
-    return navigator.onLine
-      ? 'Der Server ist nicht erreichbar. Vielleicht ist das Supabase-Projekt pausiert (nach einer Woche ohne Nutzung). Dann auf der Supabase-Webseite neu starten.'
-      : 'Kein Internet. Bitte prüfe die Verbindung und versuche es noch einmal.';
-  }
+  if (e.name === 'AuthRetryableFetchError' || e.name === 'AuthUnknownError' || e.status >= 500) return verbindungsText();
   return 'Die Anmeldung hat nicht geklappt. Bitte versuche es noch einmal.';
 }
 
 // Wirft einen Error mit deutschem Text.
 async function anmelden(email, passwort) {
-  if (!db) throw new Error('Die App ist noch nicht eingerichtet: Supabase-Adresse und Schlüssel fehlen in daten.js.');
+  if (!db) throw new Error(NICHT_EINGERICHTET);
   let fehler;
   try {
     ({ error: fehler } = await db.auth.signInWithPassword({ email, password: passwort }));
@@ -47,4 +52,28 @@ function gespeicherteSitzung() {
 function beiSitzungsaenderung(fn) {
   fn(db ? gespeicherteSitzung() : null);
   if (db) db.auth.onAuthStateChange((ereignis, sitzung) => fn(sitzung || (ereignis === 'INITIAL_SESSION' ? gespeicherteSitzung() : null)));
+}
+
+// Antwort von Supabase auswerten: Daten oder Error mit deutschem Text. was = "geladen" / "gespeichert".
+// Kein Netz liefert status 0, ein abgelaufenes Login 401.
+async function datenAnfrage(was, anfrage) {
+  if (!db) throw new Error(NICHT_EINGERICHTET);
+  let r;
+  try { r = await anfrage(); } catch (e) { r = { error: e, status: 0 }; }
+  if (!r.error) return r.data;
+  if (!r.status || r.status >= 500) throw new Error(verbindungsText());
+  if (r.status === 401) throw new Error('Die Anmeldung ist abgelaufen. Bitte melde dich ab und wieder an.');
+  throw new Error(`Der Startbereich konnte nicht ${was} werden. Bitte versuche es noch einmal.`);
+}
+
+// {breite, laenge, umkreis_km} oder null, wenn noch kein Startbereich gespeichert ist (Fehler werfen, nie null).
+function startbereichLaden() {
+  return datenAnfrage('geladen', () => db.from('einstellungen').select('breite, laenge, umkreis_km').maybeSingle());
+}
+
+// "konto" setzt die Datenbank selbst (auth.uid()); der Upsert trifft damit die eigene Zeile.
+// "adresse" ist in der Tabelle Pflicht, gebraucht wird sie ohne Adresssuche nicht: leer lassen.
+function startbereichSpeichern(breite, laenge, umkreis_km) {
+  return datenAnfrage('gespeichert', () =>
+    db.from('einstellungen').upsert({ adresse: '', breite, laenge, umkreis_km }, { onConflict: 'konto' }));
 }

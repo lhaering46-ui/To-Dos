@@ -20,9 +20,10 @@ body {
 
 h1 { margin: 0; font-size: 1.5rem; line-height: 1.2; }
 
+[hidden] { display: none !important; }
+
 /* Anmeldung */
 #anmeldung { display: flex; justify-content: center; padding: 1.5rem 1rem; }
-#anmeldung[hidden], #start[hidden] { display: none; }
 
 .karte {
   width: 100%;
@@ -62,13 +63,13 @@ button {
 button:hover:not(:disabled) { background: var(--gruen-dunkel); border-color: var(--gruen-dunkel); }
 button:disabled { opacity: .6; cursor: wait; }
 .karte button { width: 100%; margin-top: 1rem; }
-button.zweit { color: var(--gruen); background: #fff; }
-button.zweit:hover { color: #fff; }
+button.zweit, button[aria-pressed="false"] { color: var(--gruen); background: #fff; }
+button.zweit:hover, button[aria-pressed="false"]:hover { color: #fff; }
 
 :focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
 
-#fehler { margin: .75rem 0 0; padding: .5rem .75rem; color: var(--rot); background: var(--rot-hell); border-radius: 8px; }
-#fehler:empty { display: none; }
+#fehler, #speicherfehler { margin: .75rem 0 0; padding: .5rem .75rem; color: var(--rot); background: var(--rot-hell); border-radius: 8px; }
+#fehler:empty, #speicherfehler:empty { display: none; }
 
 /* Startansicht */
 header {
@@ -81,7 +82,25 @@ header {
   border-bottom: 1px solid var(--rand);
 }
 header h1 { color: var(--gruen); }
-#start main { padding: 1.5rem 1rem; max-width: 40rem; }
+#start { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+#kartenbereich { position: relative; flex: 1; min-height: 0; }
+#karte { position: absolute; inset: 0; }
+#karte .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 1.5rem; }
+
+/* Umschalter Karte / Luftbild: rechts oben auf der Karte, links daneben nur die Zoomknöpfe, unten rechts die Quellenangabe */
+#umschalter { position: absolute; top: 10px; right: 10px; z-index: 1000; display: flex; border-radius: 8px; box-shadow: 0 1px 5px rgba(0, 0, 0, .4); }
+#umschalter button { border-radius: 0; }
+#umschalter button:first-child { border-radius: 8px 0 0 8px; }
+#umschalter button:last-child { border-radius: 0 8px 8px 0; }
+
+/* Leiste unter der Karte: eigener Platz, verdeckt also weder Karte noch Quellenangabe */
+#leiste { padding: .5rem 1rem; background: #fff; border-top: 1px solid var(--rand); overflow: auto; }
+#leiste p { margin: 0; }
+#laden, #bereichsknoepfe, #einrichten { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+#einrichten label { display: inline; margin: 0 .5rem 0 0; }
+#umkreis { width: 6rem; }
+#umkreis:invalid { border-color: var(--rot); }
+#speicherfehler { flex-basis: 100%; }
 
 /* Handy quer: weniger Platz verschenken */
 @media (max-height: 480px) {
@@ -89,4 +108,19 @@ header h1 { color: var(--gruen); }
   .karte { padding: 1rem 1.5rem; }
   .karte h1 { margin-bottom: 0; }
   label { margin-top: .5rem; }
+  header { padding: .25rem 1rem; }
+}
+
+/* Handy quer: die Leiste steht rechts neben der Karte statt darunter */
+@media (max-height: 480px) and (orientation: landscape) {
+  #start { display: grid; grid-template-columns: 1fr 15rem; grid-template-rows: auto minmax(0, 1fr); }
+  header { grid-column: 1 / -1; }
+  #leiste { border-top: 0; border-left: 1px solid var(--rand); }
+  #laden, #bereichsknoepfe { flex-direction: column; align-items: stretch; }
+  #einrichten { gap: .5rem; }
+  #einrichten > p, #einrichten > div { flex: 1 1 100%; }
+  #einrichten button { flex: 1 1 0; padding-inline: .5rem; }
+  #einrichten label { display: block; margin: 0 0 .25rem; }
+  #umkreis { width: 100%; }
+  #speicherfehler, #ladetext { font-size: .9rem; line-height: 1.3; }
 }

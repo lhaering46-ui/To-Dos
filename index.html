@@ -8,6 +8,7 @@
 <title>Karten-To-dos</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.png">
+<link rel="stylesheet" href="leaflet.css">
 <link rel="stylesheet" href="stil.css">
 </head>
 <body>
@@ -28,13 +29,39 @@
     <h1>Karten-To-dos</h1>
     <button id="abmelden" type="button" class="zweit">Abmelden</button>
   </header>
-  <main>
-    <p>Hier erscheint ab der nächsten Session die Karte mit deinen To-dos.</p>
-  </main>
+  <div id="kartenbereich">
+    <div id="karte"></div>
+    <div id="umschalter" role="group" aria-label="Kartenart">
+      <button type="button" data-art="karte" aria-pressed="true">Karte</button>
+      <button type="button" data-art="luftbild" aria-pressed="false">Luftbild</button>
+    </div>
+  </div>
+  <div id="leiste">
+    <div id="laden">
+      <p id="ladetext" role="status"></p>
+      <button id="nochmal" type="button" hidden>Nochmal versuchen</button>
+    </div>
+    <div id="bereichsknoepfe" hidden>
+      <button id="zurueck" type="button" class="zweit">Zum Startbereich</button>
+      <button id="aendern" type="button">Startbereich ändern</button>
+    </div>
+    <form id="einrichten" hidden>
+      <p>Tippe auf die Mitte deines Bereichs.</p>
+      <div>
+        <label for="umkreis">Umkreis in km (0,1 bis 50)</label>
+        <input id="umkreis" type="number" inputmode="decimal" step="any" min="0.1" max="50" value="2">
+      </div>
+      <button id="speichern" type="submit">Speichern</button>
+      <button id="abbrechen" type="button" class="zweit" hidden>Abbrechen</button>
+      <p id="speicherfehler" role="alert"></p>
+    </form>
+  </div>
 </div>
 
 <script src="supabase.js"></script>
 <script src="daten.js"></script>
+<script src="leaflet.js"></script>
+<script src="karte.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
