@@ -43,6 +43,7 @@
     </div>
     <div id="bereichsknoepfe" hidden>
       <button id="neu" type="button">Neues Grundstück</button>
+      <button id="lauf" type="button">Liste</button>
       <button id="zurueck" type="button" class="zweit">Zum Startbereich</button>
       <button id="aendern" type="button" class="zweit">Startbereich ändern</button>
     </div>
@@ -118,16 +119,49 @@
       <div class="knoepfe">
         <button id="tspeichern" type="submit">Speichern</button>
         <button id="tstelle" type="button" class="zweit">Stelle ändern</button>
+        <button id="terledigt" type="button" class="zweit">Erledigt</button>
         <button id="tabbrechen" type="button" class="zweit">Abbrechen</button>
         <button id="tloeschen" type="button" class="gefahr">Löschen</button>
       </div>
     </fieldset>
   </form>
+  <!-- Liste und Archiv: liegt wie das Formular über Karte und Leiste -->
+  <section id="liste" hidden>
+    <div id="lfelder">
+      <h2>To-dos</h2>
+      <div id="lreiter" class="knoepfe" role="group" aria-label="Ansicht">
+        <button type="button" data-ansicht="offen" aria-pressed="true">Offen</button>
+        <button type="button" data-ansicht="archiv" aria-pressed="false">Archiv</button>
+      </div>
+      <div class="nebeneinander">
+        <div>
+          <label for="lgrund">Grundstück</label>
+          <select id="lgrund"></select>
+        </div>
+        <div>
+          <label for="lwichtig">Wichtigkeit</label>
+          <select id="lwichtig">
+            <option value="">Alle</option>
+            <option value="hoch">Hoch</option>
+            <option value="normal">Normal</option>
+            <option value="niedrig">Niedrig</option>
+          </select>
+        </div>
+      </div>
+      <label for="lsuche">Suche</label>
+      <input id="lsuche" type="search" maxlength="100" autocomplete="off">
+      <p id="lstatus" role="status"></p>
+      <ul id="lzeilen"></ul>
+      <p id="lfehler" role="alert"></p>
+      <div class="knoepfe"><button id="lzu" type="button" class="zweit">Schließen</button></div>
+    </div>
+  </section>
 </div>
 
 <script src="supabase.js"></script>
 <script src="daten.js"></script>
 <script src="bild.js"></script>
+<script src="logik.js"></script>
 <script src="leaflet.js"></script>
 <script src="karte.js"></script>
 <script src="app.js"></script>

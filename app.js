@@ -14,6 +14,8 @@ let todos = [];         // offene To-dos auf der Karte, Felder wie TODO_SPALTEN 
 // Offenes To-do-Formular: {id, neu, breite, laenge, bildpfad (gespeichertes Bild), bild, start}.
 // bild: null = unverändert, 'weg' = entfernen, {pfad, blob} = neues Foto. start = Formularstand beim Öffnen (für "Änderungen verwerfen?").
 let bearbeitet = null;
+let listeAnsicht = 'offen'; // 'offen' | 'archiv'
+let archiv = null;      // erledigte To-dos, null = noch nicht geladen (wird bei jedem Öffnen der Liste neu geholt)
 let bildArbeit = 0;     // Fotos, die gerade verkleinert werden
 let vorschauUrl = null; // Adresse des neuen Fotos im Speicher des Browsers
 
@@ -24,7 +26,8 @@ beiSitzungsaenderung(sitzung => {
   if (sitzung) $('passwort').value = '';
   const neu = sitzung ? sitzung.user.id : null;
   if (neu === konto) return;
-  konto = neu; stand++; bereich = mitte = gewaehlt = zeichnung = bearbeitet = null; grundstuecke = []; todos = []; speichert = false;
+  konto = neu; stand++; bereich = mitte = gewaehlt = zeichnung = bearbeitet = null; grundstuecke = []; todos = []; archiv = null; speichert = false;
+  $('liste').hidden = true;
   $('name').value = $('gname').textContent = $('zfehler').textContent = $('gfehler').textContent = '';
   vorschauWeg();
   if (neu) karteStarten();
@@ -231,7 +234,7 @@ function formOeffnen(id, stelle) {
   $('twichtig').value = t ? t.wichtigkeit : 'normal';
   $('tmaterial').replaceChildren(...(t ? t.material : []).map(m => materialZeile(m.text, m.erledigt)));
   $('tfehler').textContent = '';
-  $('tloeschen').hidden = !t;
+  $('tloeschen').hidden = $('terledigt').hidden = !t;
   bildZeigen();
   formZeigen();
   bearbeitet.start = formStand();
@@ -385,6 +388,127 @@ $('tloeschen').addEventListener('click', async () => {
   todos = todos.filter(t => t.id !== b.id);
   formSchliessen();
 });
+
+// Als erledigt abhaken (Archiv). Ungespeicherte Eingaben im Formular gehen dabei verloren, darum die Rückfrage.
+$('terledigt').addEventListener('click', async () => {
+  const b = bearbeitet;
+  if (speichert || b.neu || (formStand() !== b.start && !confirm('Ungespeicherte Änderungen gehen verloren. Trotzdem als erledigt abhaken?'))) return;
+  const mein = stand;
+  speichert = true;
+  $('tfehler').textContent = '';
+  todoKnoepfe();
+  let fehler;
+  try { await todoErledigtSetzen(b.id, new Date().toISOString()); } catch (x) { fehler = x.message; }
+  if (mein !== stand) return;
+  speichert = false;
+  if (fehler) { $('tfehler').textContent = fehler; todoKnoepfe(); return; }
+  todos = todos.filter(t => t.id !== b.id);
+  archiv = null;
+  formSchliessen();
+});
+
+// ---------- Liste und Archiv ----------
+
+const grundstueckName = id => (grundstuecke.find(g => g.id === id) || {}).name || '';
+const datum = text => new Date(text.length === 10 ? text + 'T00:00' : text).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }); // "2027-01-31" (Ortszeit) und ISO-Zeiten
+
+function listeOeffnen() {
+  if (speichert) return;
+  listeAnsicht = 'offen'; archiv = null;
+  $('lgrund').replaceChildren(new Option('Alle', ''), ...grundstuecke.map(g => new Option(g.name, g.id)));
+  $('lwichtig').value = $('lsuche').value = '';
+  $('liste').hidden = false;
+  $('liste').scrollTop = 0;
+  listeZeigen();
+}
+
+function listeSchliessen() {
+  $('liste').hidden = true;
+  archiv = null;
+}
+
+// Eine Zeile: Text (antippbar, wenn beiTippen gesetzt) und ein Knopf rechts daneben.
+function listenZeile(t, info, beiTippen, knopfText, knopfLabel, beiKnopf) {
+  const li = document.createElement('li'), text = document.createElement(beiTippen ? 'button' : 'div');
+  text.className = 'ltext';
+  if (beiTippen) { text.type = 'button'; text.addEventListener('click', beiTippen); }
+  const punkt = document.createElement('span'), titel = document.createElement('b'), zusatz = document.createElement('small');
+  punkt.className = 'wpunkt ' + t.wichtigkeit;
+  punkt.title = 'Wichtigkeit: ' + t.wichtigkeit;
+  titel.textContent = t.titel;
+  zusatz.textContent = info;
+  text.append(punkt, titel, zusatz);
+  const knopf = Object.assign(document.createElement('button'), { type: 'button', className: 'zweit', textContent: knopfText, disabled: speichert });
+  knopf.setAttribute('aria-label', knopfLabel);
+  knopf.addEventListener('click', beiKnopf);
+  li.append(text, knopf);
+  return li;
+}
+
+function listeZeigen() {
+  const offen = listeAnsicht === 'offen';
+  for (const b of document.querySelectorAll('#lreiter button')) b.setAttribute('aria-pressed', b.dataset.ansicht === listeAnsicht);
+  $('lfehler').textContent = '';
+  if (!offen && !archiv) return archivHolen();
+  const alle = offen ? todos : archiv;
+  const liste = todosFiltern(alle, { grundstueck: $('lgrund').value, wichtigkeit: $('lwichtig').value, suche: $('lsuche').value });
+  const heute = new Date().toLocaleDateString('sv'); // JJJJ-MM-TT in Ortszeit, vergleichbar mit faellig_am
+  $('lstatus').textContent = liste.length ? `${liste.length} To-do${liste.length === 1 ? '' : 's'}`
+    : alle.length ? 'Nichts gefunden.' : offen ? 'Keine offenen To-dos.' : 'Das Archiv ist leer.';
+  $('lzeilen').replaceChildren(...(offen ? offeneSortieren(liste) : archivSortieren(liste)).map(t => offen
+    ? listenZeile(t, [grundstueckName(t.grundstueck_id), t.faellig_am && `fällig ${datum(t.faellig_am)}${t.faellig_am < heute ? ' (überfällig)' : ''}`].filter(Boolean).join(' · '),
+      () => springen(t), '✓', 'Als erledigt abhaken', () => erledigtSetzen(t, true))
+    : listenZeile(t, `${grundstueckName(t.grundstueck_id)} · erledigt am ${datum(t.erledigt_am)}`,
+      null, 'Zurückholen', 'Aus dem Archiv zurückholen', () => erledigtSetzen(t, false))));
+}
+
+async function archivHolen() {
+  const mein = stand;
+  $('lstatus').textContent = 'Archiv wird geladen …';
+  $('lzeilen').replaceChildren();
+  let geladen, fehler;
+  try { geladen = await archivLaden(); } catch (x) { fehler = x.message; }
+  if (mein !== stand || $('liste').hidden || listeAnsicht !== 'archiv') return;
+  if (fehler) { $('lstatus').textContent = ''; $('lfehler').textContent = fehler; return; } // Ladefehler nie als "leeres Archiv" zeigen; der Reiter lädt neu
+  archiv = geladen;
+  listeZeigen();
+}
+
+// Aus der Liste zur Stelle springen: Grundstück öffnen und nah an das To-do zoomen.
+function springen(t) {
+  if (speichert) return;
+  listeSchliessen();
+  auswaehlen(t.grundstueck_id);
+  karteAufPunkt(t.breite, t.laenge);
+}
+
+// abhaken = true: aus der offenen Liste ins Archiv; false: zurück in die offene Liste.
+async function erledigtSetzen(t, abhaken) {
+  if (speichert) return;
+  const mein = stand;
+  speichert = true;
+  listeZeigen();
+  let fehler;
+  try { await todoErledigtSetzen(t.id, abhaken ? new Date().toISOString() : null); } catch (x) { fehler = x.message; }
+  if (mein !== stand) return;
+  speichert = false;
+  if (!fehler) {
+    if (abhaken) { todos = todos.filter(x => x.id !== t.id); archiv = null; }
+    else { archiv = archiv.filter(x => x.id !== t.id); const { erledigt_am, ...offen } = t; todos = [...todos, offen]; }
+    karteGrundstuecke(grundstuecke, auswaehlen, offeneZahlen()); // Zahlen hinter den Namen
+  }
+  listeZeigen();
+  if (fehler) $('lfehler').textContent = fehler;
+}
+
+$('lauf').addEventListener('click', listeOeffnen);
+$('lzu').addEventListener('click', listeSchliessen);
+$('lreiter').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b && !speichert) { listeAnsicht = b.dataset.ansicht; listeZeigen(); }
+});
+for (const id of ['lgrund', 'lwichtig', 'lsuche']) $(id).addEventListener('input', () => { if (listeAnsicht === 'offen' || archiv) listeZeigen(); });
+
 $('abbrechen').addEventListener('click', ansehen);
 $('umkreis').addEventListener('input', entwurfZeigen);
 
@@ -424,7 +548,7 @@ $('abmelden').addEventListener('click', abmelden);
 if ('serviceWorker' in navigator) {
   const hatteWorker = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hatteWorker && $('zeichnen').hidden && $('todo').hidden && $('setzen').hidden) location.reload();
+    if (hatteWorker && $('zeichnen').hidden && $('todo').hidden && $('setzen').hidden && $('liste').hidden) location.reload();
   });
   navigator.serviceWorker.register('sw.js');
 }

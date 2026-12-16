@@ -71,8 +71,8 @@ button.gefahr:hover:not(:disabled) { color: #fff; background: var(--rot); border
 
 :focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
 
-#fehler, #speicherfehler, #gfehler, #zfehler, #tfehler { margin: .75rem 0 0; padding: .5rem .75rem; color: var(--rot); background: var(--rot-hell); border-radius: 8px; }
-#fehler:empty, #speicherfehler:empty, #gfehler:empty, #zfehler:empty, #tfehler:empty { display: none; }
+#fehler, #speicherfehler, #gfehler, #zfehler, #tfehler, #lfehler { margin: .75rem 0 0; padding: .5rem .75rem; color: var(--rot); background: var(--rot-hell); border-radius: 8px; }
+#fehler:empty, #speicherfehler:empty, #gfehler:empty, #zfehler:empty, #tfehler:empty, #lfehler:empty { display: none; }
 
 /* Startansicht */
 header {
@@ -131,9 +131,25 @@ header h1 { color: var(--gruen); }
 .kantenmitte::after { inset: 13px; background: #fff; border: 2px solid var(--orange); opacity: .85; }
 
 /* To-do-Formular: ganzer Bildschirm über Karte und Leiste (Leaflet liegt bis z-index 1000) */
-#todo { position: fixed; inset: 0; z-index: 2000; overflow: auto; background: var(--gruen-hell); padding: 1rem; }
-#tfelder { min-width: 0; max-width: 36rem; margin: 0 auto; padding: 1rem 1.25rem 1.25rem; background: #fff; border: 1px solid var(--rand); border-radius: 12px; }
-#tfelder h2 { margin: 0; font-size: 1.35rem; color: var(--gruen); }
+#todo, #liste { position: fixed; inset: 0; z-index: 2000; overflow: auto; background: var(--gruen-hell); padding: 1rem; }
+#tfelder, #lfelder { min-width: 0; max-width: 36rem; margin: 0 auto; padding: 1rem 1.25rem 1.25rem; background: #fff; border: 1px solid var(--rand); border-radius: 12px; }
+#tfelder h2, #lfelder h2 { margin: 0; font-size: 1.35rem; color: var(--gruen); }
+#lreiter button { flex: 1; }
+#lfelder h2 { margin-bottom: .5rem; }
+#lstatus { margin: .75rem 0 .25rem; color: var(--grau); }
+#lstatus:empty { display: none; }
+#lzeilen { list-style: none; margin: 0; padding: 0; }
+#lzeilen li { display: flex; gap: .5rem; margin-top: .5rem; }
+.ltext { flex: 1; min-width: 0; text-align: left; color: var(--text); background: #fff; border: 1px solid var(--rand); border-radius: 8px; padding: .5rem .75rem; overflow-wrap: anywhere; }
+button.ltext { font-weight: 400; }
+button.ltext:hover:not(:disabled) { color: var(--text); background: var(--gruen-hell); border-color: var(--gruen); }
+.ltext b { margin-left: .5rem; }
+.ltext small { display: block; color: var(--grau); font-size: .9rem; line-height: 1.3; }
+.wpunkt { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+.wpunkt.hoch { background: #c62828; }
+.wpunkt.normal { background: #1565c0; }
+.wpunkt.niedrig { background: #6b7b73; }
+#lzeilen li > button:not(.ltext) { flex: none; align-self: stretch; }
 #tfelder h3 { margin: 1.25rem 0 .25rem; font-size: 1.05rem; }
 #tfelder p { margin: 0; }
 textarea, select { width: 100%; padding: .5rem .75rem; font: inherit; color: inherit; border: 1px solid var(--grau); border-radius: 8px; background: #fff; }
@@ -170,7 +186,7 @@ textarea { resize: vertical; }
   header { grid-column: 1 / -1; }
   #leiste { border-top: 0; border-left: 1px solid var(--rand); }
   #laden, #bereichsknoepfe, #grundstueck, #setzen { flex-direction: column; align-items: stretch; }
-  #todo { padding: .5rem; }
+  #todo, #liste { padding: .5rem; }
   #einrichten { gap: .5rem; }
   #einrichten > p, #einrichten > div { flex: 1 1 100%; }
   #einrichten button { flex: 1 1 0; padding-inline: .5rem; }

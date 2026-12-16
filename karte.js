@@ -170,6 +170,12 @@ function karteTodos(liste, beiAuswahl) {
   }
 }
 
+// Sprung aus der Liste: nah an die Stelle eines To-dos.
+function karteAufPunkt(breite, laenge) {
+  karte.invalidateSize();
+  karte.setView([breite, laenge], 19, { animate: false });
+}
+
 function karteAufUmriss(umriss) {
   karte.invalidateSize();
   karte.fitBounds(L.latLngBounds(umriss), { padding: [20, 20] });

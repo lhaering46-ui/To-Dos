@@ -110,6 +110,17 @@ function todoSpeichern(t) {
   return datenAnfrage('Das To-do konnte nicht gespeichert werden.', () => db.from('todos').upsert(t, { onConflict: 'id' }));
 }
 
+// wann = ISO-Zeit (abhaken) oder null (aus dem Archiv zurückholen). Nur diese Spalte ändert sich.
+function todoErledigtSetzen(id, wann) {
+  return datenAnfrage('Das To-do konnte nicht geändert werden.', () => db.from('todos').update({ erledigt_am: wann }).eq('id', id));
+}
+
+// Erledigte To-dos auf der Karte mit erledigt_am. shortcut: To-dos im Grundriss (stockwerk_id) kommen mit S7 dazu.
+function archivLaden() {
+  return datenAnfrage('Das Archiv konnte nicht geladen werden.', () =>
+    db.from('todos').select(TODO_SPALTEN + ', erledigt_am').not('erledigt_am', 'is', null).is('stockwerk_id', null).order('erledigt_am', { ascending: false }));
+}
+
 async function todoLoeschen(id, bildpfad) {
   await datenAnfrage('Das To-do konnte nicht gelöscht werden.', () => db.from('todos').delete().eq('id', id));
   if (bildpfad) bilderWeg([bildpfad]);
