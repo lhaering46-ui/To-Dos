@@ -54,26 +54,40 @@ function beiSitzungsaenderung(fn) {
   if (db) db.auth.onAuthStateChange((ereignis, sitzung) => fn(sitzung || (ereignis === 'INITIAL_SESSION' ? gespeicherteSitzung() : null)));
 }
 
-// Antwort von Supabase auswerten: Daten oder Error mit deutschem Text. was = "geladen" / "gespeichert".
+// Antwort von Supabase auswerten: Daten oder Error mit deutschem Text. fehler = Satz für "sonstiger Fehler".
 // Kein Netz liefert status 0, ein abgelaufenes Login 401.
-async function datenAnfrage(was, anfrage) {
+async function datenAnfrage(fehler, anfrage) {
   if (!db) throw new Error(NICHT_EINGERICHTET);
   let r;
   try { r = await anfrage(); } catch (e) { r = { error: e, status: 0 }; }
   if (!r.error) return r.data;
   if (!r.status || r.status >= 500) throw new Error(verbindungsText());
   if (r.status === 401) throw new Error('Die Anmeldung ist abgelaufen. Bitte melde dich ab und wieder an.');
-  throw new Error(`Der Startbereich konnte nicht ${was} werden. Bitte versuche es noch einmal.`);
+  throw new Error(`${fehler} Bitte versuche es noch einmal.`);
 }
 
 // {breite, laenge, umkreis_km} oder null, wenn noch kein Startbereich gespeichert ist (Fehler werfen, nie null).
 function startbereichLaden() {
-  return datenAnfrage('geladen', () => db.from('einstellungen').select('breite, laenge, umkreis_km').maybeSingle());
+  return datenAnfrage('Der Startbereich konnte nicht geladen werden.', () => db.from('einstellungen').select('breite, laenge, umkreis_km').maybeSingle());
 }
 
 // "konto" setzt die Datenbank selbst (auth.uid()); der Upsert trifft damit die eigene Zeile.
 // "adresse" ist in der Tabelle Pflicht, gebraucht wird sie ohne Adresssuche nicht: leer lassen.
 function startbereichSpeichern(breite, laenge, umkreis_km) {
-  return datenAnfrage('gespeichert', () =>
+  return datenAnfrage('Der Startbereich konnte nicht gespeichert werden.', () =>
     db.from('einstellungen').upsert({ adresse: '', breite, laenge, umkreis_km }, { onConflict: 'konto' }));
+}
+
+// [{id, name, umriss}], nach Name sortiert. umriss = [[breite, laenge], ...], mindestens 3 Ecken, nicht geschlossen.
+function grundstueckeLaden() {
+  return datenAnfrage('Die Grundstücke konnten nicht geladen werden.', () => db.from('grundstuecke').select('id, name, umriss').order('name'));
+}
+
+// Anlegen und Ändern in einem: die id kommt aus der App, ein zweiter Versuch nach verlorener Antwort legt also nichts doppelt an.
+function grundstueckSpeichern({ id, name, umriss }) {
+  return datenAnfrage('Das Grundstück konnte nicht gespeichert werden.', () => db.from('grundstuecke').upsert({ id, name, umriss }, { onConflict: 'id' }));
+}
+
+function grundstueckLoeschen(id) {
+  return datenAnfrage('Das Grundstück konnte nicht gelöscht werden.', () => db.from('grundstuecke').delete().eq('id', id));
 }

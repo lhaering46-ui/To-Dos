@@ -42,9 +42,28 @@
       <button id="nochmal" type="button" hidden>Nochmal versuchen</button>
     </div>
     <div id="bereichsknoepfe" hidden>
+      <button id="neu" type="button">Neues Grundstück</button>
       <button id="zurueck" type="button" class="zweit">Zum Startbereich</button>
-      <button id="aendern" type="button">Startbereich ändern</button>
+      <button id="aendern" type="button" class="zweit">Startbereich ändern</button>
     </div>
+    <div id="grundstueck" hidden>
+      <p id="gname"></p>
+      <button id="gaendern" type="button">Ändern</button>
+      <button id="gloeschen" type="button" class="gefahr">Löschen</button>
+      <button id="gzurueck" type="button" class="zweit">Zurück</button>
+      <p id="gfehler" role="alert"></p>
+    </div>
+    <form id="zeichnen" hidden>
+      <p id="zhinweis"></p>
+      <div>
+        <label for="name">Name</label>
+        <input id="name" type="text" maxlength="60" autocomplete="off">
+      </div>
+      <button id="zspeichern" type="submit">Speichern</button>
+      <button id="eckeweg" type="button" class="zweit">Ecke entfernen</button>
+      <button id="zabbrechen" type="button" class="zweit">Abbrechen</button>
+      <p id="zfehler" role="alert"></p>
+    </form>
     <form id="einrichten" hidden>
       <p>Tippe auf die Mitte deines Bereichs.</p>
       <div>

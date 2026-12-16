@@ -1,6 +1,7 @@
-// Alles mit Leaflet. app.js sagt nur, WAS gezeigt wird (Startbereich, Entwurf, Tippen).
+// Alles mit Leaflet. app.js sagt nur, WAS gezeigt wird (Startbereich, Entwurf, Grundstücke, Zeichnung, Tippen).
 const HESSEN = L.latLngBounds([49.39, 7.77], [51.66, 10.24]);
 const KREISFARBE = '#d97706';
+const GRUNDFARBE = '#2f6b4f';
 
 // Kacheln liegen nicht im Service Worker (er fasst nur eigene Dateien an).
 const schichten = {
@@ -17,6 +18,10 @@ const schichten = {
 let karte, beiTippen;
 const bereichKreis = L.layerGroup(); // gespeicherter Startbereich
 const entwurfKreis = L.layerGroup(); // Mitte und Umkreis während der Einrichtung
+const grundstueckGruppe = L.layerGroup(); // gespeicherte Grundstücke
+const zeichnungGruppe = L.layerGroup();   // Umriss, Ecken und Kantenmitten beim Anlegen/Ändern
+let letzteUebersicht = null;              // [liste, beiAuswahl]: zoomend zeichnet sie neu
+let aktuelleZeichnung = null, zeichnungLinie, zeichnungEcken = [], zeichnungMitten = [];
 
 function ansichtWaehlen(art) {
   for (const s of Object.values(schichten)) s.remove();
@@ -32,8 +37,12 @@ function karteStarten() {
   karte.attributionControl.setPrefix(false);
   // Leaflet merkt nur Fenstergrößen, nicht, dass die Leiste unter der Karte höher oder niedriger wird (oder die Karte wieder sichtbar).
   new ResizeObserver(() => karte.invalidateSize()).observe(document.getElementById('karte'));
+  grundstueckGruppe.addTo(karte);
   bereichKreis.addTo(karte);
   entwurfKreis.addTo(karte);
+  zeichnungGruppe.addTo(karte);
+  // Ob Umriss oder Punkt und welche Kanten lang genug für eine Kantenmitte sind, hängt vom Zoom ab.
+  karte.on('zoomend', () => { if (letzteUebersicht) karteGrundstuecke(...letzteUebersicht); kantenmittenZeigen(); });
   ansichtWaehlen('karte');
   document.getElementById('umschalter').addEventListener('click', e => {
     const b = e.target.closest('button');
@@ -66,4 +75,75 @@ function karteTippen(fn) { beiTippen = fn; }
 function karteAusschnitt(bereich) {
   karte.invalidateSize();
   karte.fitBounds(bereich ? L.latLng(bereich.breite, bereich.laenge).toBounds(bereich.umkreis_km * 2000) : HESSEN);
+}
+
+// liste = [{id, name, umriss}]; beiAuswahl(id) oder null = nicht antippbar (Tippen geht dann an die Karte).
+// Ist der Umriss auf dem Bildschirm in beiden Richtungen kleiner als 40 px, wird er ein Punkt.
+function karteGrundstuecke(liste, beiAuswahl) {
+  if (!karte) return;
+  letzteUebersicht = [liste, beiAuswahl];
+  grundstueckGruppe.clearLayers();
+  const antippbar = !!beiAuswahl;
+  for (const g of liste) {
+    const rand = L.latLngBounds(g.umriss), nw = karte.latLngToLayerPoint(rand.getNorthWest()), so = karte.latLngToLayerPoint(rand.getSouthEast());
+    const punkt = so.x - nw.x < 40 && so.y - nw.y < 40;
+    const ebene = punkt
+      ? L.marker(rand.getCenter(), { icon: L.divIcon({ className: 'grundstueck-punkt', iconSize: [44, 44] }), interactive: antippbar, keyboard: antippbar })
+      : L.polygon(g.umriss, { color: GRUNDFARBE, weight: 2, fillOpacity: .15, interactive: antippbar });
+    // Element statt String: Leaflet läse einen String als HTML.
+    const name = document.createElement('span');
+    name.textContent = g.name;
+    ebene.bindTooltip(name, { permanent: true, direction: punkt ? 'bottom' : 'center', offset: punkt ? [0, 22] : [0, 0], className: 'grundstueck-name', interactive: antippbar });
+    if (antippbar) { ebene.on('click', () => beiAuswahl(g.id)); ebene.getTooltip().on('click', () => beiAuswahl(g.id)); }
+    ebene.addTo(grundstueckGruppe);
+  }
+}
+
+// z = {ecken: [[breite, laenge], ...], aktiv: Index oder -1, gesperrt, beiAktiv(i), beiMitte(i, latlng)} oder null = nichts.
+// ecken ist das Feld der App: Ziehen ändert es direkt. beiMitte nur beim Ändern (Kantenmitten); gesperrt = Speichern läuft.
+// Beim Ziehen werden die Ecken nicht neu erzeugt (sonst bräche das Ziehen ab), die Auswahl wechselt direkt am Element.
+function karteZeichnung(z) {
+  if (!karte) return;
+  aktuelleZeichnung = z;
+  zeichnungGruppe.clearLayers();
+  zeichnungEcken = []; zeichnungMitten = [];
+  if (z) karte.doubleClickZoom.disable(); else karte.doubleClickZoom.enable();
+  if (!z) return;
+  zeichnungLinie = L.polygon(z.ecken, { color: KREISFARBE, weight: 3, fillOpacity: .12, interactive: false }).addTo(zeichnungGruppe);
+  z.ecken.forEach((ecke, i) => {
+    const m = L.marker(ecke, { icon: L.divIcon({ className: 'ecke' + (i === z.aktiv ? ' aktiv' : ''), iconSize: [36, 36] }), draggable: !z.gesperrt, interactive: !z.gesperrt, keyboard: false }).addTo(zeichnungGruppe);
+    m.on('click dragstart', () => {
+      zeichnungEcken.forEach(x => x.getElement().classList.toggle('aktiv', x === m));
+      z.beiAktiv(i);
+    });
+    m.on('drag', () => {
+      const ll = m.getLatLng().wrap();
+      z.ecken[i] = [ll.lat, ll.lng];
+      zeichnungLinie.setLatLngs(z.ecken);
+      kantenmittenZeigen();
+    });
+    zeichnungEcken.push(m);
+  });
+  kantenmittenZeigen();
+}
+
+// Auf jeder Kante ab 60 px Länge ein Punkt; Antippen macht daraus eine Ecke.
+function kantenmittenZeigen() {
+  const z = aktuelleZeichnung;
+  zeichnungMitten.forEach(m => zeichnungGruppe.removeLayer(m));
+  zeichnungMitten = [];
+  if (!z || !z.beiMitte || z.gesperrt) return;
+  const p = z.ecken.map(e => karte.latLngToLayerPoint(e));
+  p.forEach((a, i) => {
+    const b = p[(i + 1) % p.length];
+    if (a.distanceTo(b) < 60) return;
+    const m = L.marker(karte.layerPointToLatLng(a.add(b).divideBy(2)), { icon: L.divIcon({ className: 'kantenmitte', iconSize: [36, 36] }), keyboard: false }).addTo(zeichnungGruppe);
+    m.on('click', () => z.beiMitte(i, m.getLatLng().wrap()));
+    zeichnungMitten.push(m);
+  });
+}
+
+function karteAufUmriss(umriss) {
+  karte.invalidateSize();
+  karte.fitBounds(L.latLngBounds(umriss), { padding: [20, 20] });
 }
