@@ -229,6 +229,16 @@ function verlaufMerken(v, stand) { v.rueck.push(stand); if (v.rueck.length > v.m
 function verlaufRueckgaengig(v, aktuell) { if (!v.rueck.length) return null; v.vor.push(aktuell); return v.rueck.pop(); }
 function verlaufWiederholen(v, aktuell) { if (!v.vor.length) return null; v.rueck.push(aktuell); return v.vor.pop(); }
 
+// Grober Umriss von Hessen ([Breite, Länge], vereinfacht aus den Landesgrenzen, Abweichung bis etwa 5 km): Das Luftbild gibt es nur dort.
+const HESSEN_UMRISS = [[51.63, 9.5], [51.58, 9.69], [51.35, 9.56], [51.3, 9.73], [51.42, 9.91], [51.19, 10.24], [51.14, 10.12], [51.03, 10.22], [50.95, 9.95], [50.89, 10.06], [50.64, 9.87], [50.63, 10.09], [50.43, 9.96], [50.24, 9.5], [50.09, 9.52], [50.09, 9.02], [49.52, 9.13], [49.4, 8.82], [49.51, 8.9], [49.63, 8.7], [49.52, 8.56], [49.62, 8.39], [49.77, 8.49], [50.02, 8.28], [50.05, 7.79], [50.27, 8.14], [50.41, 7.98], [50.55, 8.16], [50.79, 8.13], [50.91, 8.47], [51.1, 8.54], [51.11, 8.73], [51.26, 8.75], [51.29, 8.57]];
+function inHessen(breite, laenge) {
+  let drin = false;
+  for (let i = 0, j = HESSEN_UMRISS.length - 1; i < HESSEN_UMRISS.length; j = i++) {
+    const [bi, li] = HESSEN_UMRISS[i], [bj, lj] = HESSEN_UMRISS[j];
+    if ((li > laenge) !== (lj > laenge) && breite < (bj - bi) * (laenge - li) / (lj - li) + bi) drin = !drin;
+  }
+  return drin;
+}
 
-if (typeof module !== 'undefined') module.exports = { todosFiltern, offeneSortieren, archivSortieren,
+if (typeof module !== 'undefined') module.exports = { inHessen, todosFiltern, offeneSortieren, archivSortieren,
   cmRunden, wandLaenge, gleicherPunkt, laengeText, laengeLesen, planWaendeLesen, planMitWaenden, wandEndpunkte, punktEinrasten, richtungEinrasten, endpunktEinrasten, laengeAendern, endpunkteBewegen, OEFF_BREITE, wandOeffnungen, oeffnungPasst, wandPosition, oeffnungSetzen, oeffnungBreite, oeffnungLoeschen, oeffnungAn, punktStreckeAbstand, wandAnPunkt, lesbarerWinkel, meterZuPixel, pixelZuMeter, ansichtEinpassen, ansichtZoomen, verlaufNeu, verlaufMerken, verlaufRueckgaengig, verlaufWiederholen };

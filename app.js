@@ -53,6 +53,7 @@ beiSitzungsaenderung(sitzung => {
 
 // Unter der Karte zeigt die Leiste genau eine dieser Gruppen.
 function leisteZeigen(name) {
+  for (const m of document.querySelectorAll('.menue:popover-open')) m.hidePopover(); // ein offenes ⋯-Menü schließt mit dem Wechsel
   for (const id of ['laden', 'bereichsknoepfe', 'grundstueck', 'gebaeude', 'gebform', 'zeichnen', 'setzen', 'einrichten', 'todo']) $(id).hidden = id !== name;
 }
 
@@ -115,7 +116,7 @@ function auswaehlen(id) {
   grundstueckKnoepfeSperren(); // Abmelden mitten im Löschen ließe sie sonst gesperrt
   leisteZeigen('grundstueck');
   karteTippen(null); karteEntwurf(null); karteZeichnung(null); karteGrundstuecke(grundstuecke, auswaehlen, offeneZahlen(), id);
-  karteGebaeude(gebaeudeHier(), gebaeudeWaehlen);
+  karteGebaeude(gebaeudeHier(), gebaeudeTippen);
   karteTodos(todosHier(), formOeffnen);
   karteAufUmriss(g.umriss);
 }
@@ -185,7 +186,20 @@ function entwurfZeigen() {
 }
 
 $('nochmal').addEventListener('click', bereichLaden);
-$('zurueck').addEventListener('click', () => karteAusschnitt(bereich));
+karteStartknopf(() => karteAusschnitt(bereich)); // Symbol unter +/− auf der Karte
+
+// ⋯-Menüs: das Popover steht rechtsbündig über dem Knopf (ist oben kein Platz, wie beim Handy quer, darunter) und schließt nach dem Tipp auf einen Menüpunkt.
+document.addEventListener('beforetoggle', e => {
+  if (e.newState !== 'open' || !e.target.classList.contains('menue')) return;
+  const knopf = document.querySelector(`[popovertarget="${e.target.id}"]`).getBoundingClientRect();
+  const hoehe = [...e.target.children].filter(k => getComputedStyle(k).display !== 'none').length * 44 + 12; // Höhe steht erst nach dem Öffnen fest
+  const oben = knopf.top - 6 >= hoehe;
+  Object.assign(e.target.style, { right: `${Math.max(4, innerWidth - knopf.right)}px`, top: oben ? 'auto' : `${knopf.bottom + 6}px`, bottom: oben ? `${innerHeight - knopf.top + 6}px` : 'auto' });
+}, true);
+document.addEventListener('click', e => {
+  const menue = e.target.closest('.menue');
+  if (menue && e.target.closest('button')) menue.hidePopover();
+});
 $('aendern').addEventListener('click', einrichten);
 $('neu').addEventListener('click', () => zeichnungStarten());
 $('gzurueck').addEventListener('click', ansehen);
@@ -265,12 +279,28 @@ function gebaeudeWaehlen(id) {
   $('gebname').textContent = g.name;
   $('gebzahl').textContent = n ? `${n} Stockwerk${n === 1 ? '' : 'e'}` : 'Noch keine Stockwerke.';
   $('gebfehler').textContent = '';
+  $('gebgrundriss').hidden = !n && nurAnsicht; // ohne Internet gibt es ohne Stockwerke nichts zu zeigen (Anlegen = schreiben)
   gebaeudeKnoepfeSperren(); // Abmelden mitten im Löschen ließe sie sonst gesperrt
   leisteZeigen('gebaeude');
   karteTippen(null); karteEntwurf(null); karteZeichnung(null);
   karteGrundstuecke(grundstuecke, auswaehlen, offeneZahlen(), gewaehlt);
-  karteGebaeude(gebaeudeHier(), gebaeudeWaehlen, id);
+  karteGebaeude(gebaeudeHier(), gebaeudeTippen, id);
   karteTodos(todosHier(), formOeffnen);
+}
+
+// Der Grundriss, der zuerst aufgeht: "Erdgeschoss", sonst das unterste Stockwerk.
+function ersterGrundriss(id) {
+  const liste = stockwerkeVon(id).sort((a, b) => a.reihenfolge - b.reihenfolge);
+  return liste.find(s => s.name.trim().toLowerCase() === 'erdgeschoss') || liste[0];
+}
+
+// Knopf "Grundriss" und Antippen eines Gebäudes auf der Karte: Leiste zeigen und gleich den Grundriss öffnen.
+// Ohne Stockwerke: online die Stockwerk-Ansicht (Vorschlag "Erdgeschoss"), ohne Internet bleibt es bei der Leiste.
+function gebaeudeTippen(id) {
+  gebaeudeWaehlen(id);
+  if (gewGeb !== id) return; // gesperrt (Speichern läuft)
+  const s = ersterGrundriss(id);
+  if (s) grundrissStarten(s); else if (!nurAnsicht) stockwerkeOeffnen();
 }
 
 // g = Gebäude zum Ändern (Name, Stelle); ohne g wird ein neues angelegt, die Stelle kommt durch Antippen.
@@ -463,6 +493,7 @@ async function stockwerkLoeschenFragen(s) {
 }
 
 $('gebstock').addEventListener('click', stockwerkeOeffnen);
+$('gebgrundriss').addEventListener('click', () => gebaeudeTippen(gewGeb));
 $('szu').addEventListener('click', stockwerkeSchliessen);
 
 $('sneu').addEventListener('submit', async e => {
@@ -485,9 +516,12 @@ function grundrissStarten(s) {
   const g = gewaehltesGebaeude();
   if (speichert || !g) return;
   const mein = stand;
+  const liste = stockwerkeVon(g.id).sort((a, b) => a.reihenfolge - b.reihenfolge), i = liste.indexOf(s);
   try {
     grundrissOeffnen({
       titel: `${g.name} · ${s.name}`,
+      // ▲/▼ im Kopf (nur bei mehr als einem Stockwerk): höher = höhere Reihenfolge
+      stockwerkWechsel: liste.length > 1 ? { hoch: i < liste.length - 1, tief: i > 0, gehen: r => grundrissStarten(liste[i + r]) } : null,
       plan: structuredClone(s.plan),
       bearbeitbar: matchMedia('(pointer: fine)').matches && !nurAnsicht, // Zeichnen nur am PC, am Handy nur ansehen (To-dos setzen geht überall)
       nurlesenText: nurAnsicht ? 'Ohne Internet nur ansehen.' : undefined,
@@ -506,7 +540,7 @@ function grundrissStarten(s) {
       },
       beiSchliessen: () => { if (mein === stand) stockwerkeZeigen(); },
     });
-  } catch (x) { $('sfehler').textContent = x.message; }
+  } catch (x) { $('sfehler').textContent = $('gebfehler').textContent = x.message; } // ein Fehler muss auch in der Leiste unter der Karte zu sehen sein
 }
 
 

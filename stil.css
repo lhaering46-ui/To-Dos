@@ -103,7 +103,7 @@ header h1 { color: var(--gruen); }
 #einrichten label { display: inline; margin: 0 .5rem 0 0; }
 #umkreis { width: 6rem; }
 #umkreis:invalid { border-color: var(--rot); }
-#speicherfehler, #gfehler, #zfehler, #gebfehler, #gebffehler, #gname, #gzahl, #gebname, #gebzahl, #zeichnen > p, #zeichnen > div, #gebform > p, #gebform > div { flex-basis: 100%; }
+#speicherfehler, #gfehler, #zfehler, #gebfehler, #gebffehler, #zeichnen > p, #zeichnen > div, #gebform > p, #gebform > div { flex-basis: 100%; }
 #gzahl, #gebzahl { font-size: .95rem; color: var(--grau); }
 #gname, #gebname { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #zhinweis, #gebfhinweis { font-size: .95rem; line-height: 1.3; }
@@ -113,6 +113,21 @@ header h1 { color: var(--gruen); }
 #bereichsknoepfe, #grundstueck, #gebaeude, #gebform, #zeichnen { gap: .5rem; }
 #grundstueck button, #gebaeude button, #gebform button, #zeichnen button { padding-inline: .75rem; }
 #bereichsknoepfe button { padding-inline: .5rem; }
+
+/* Leisten (S9): Kopf mit ✕ und Name, daneben der große Hauptknopf und das ⋯-Menü, alles in einer Zeile */
+.kopfzeile { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: .5rem; }
+.titel { flex: 1; min-width: 0; }
+.aktionen { flex: none; display: flex; gap: .5rem; }
+#bereichsknoepfe .aktionen { flex: 1; max-width: 30rem; }
+#leiste button.gross { flex: 1; font-size: 1.15rem; padding-inline: 1rem; }
+#leiste button.mehr { flex: none; padding-inline: 0; font-size: 1.5rem; line-height: 1; }
+/* Das Menü ist ein Popover (liegt über allem). Die Stelle setzt app.js, UA-Standard wäre die Bildschirmmitte. */
+.menue { margin: 0; inset: auto; padding: .25rem; min-width: 13rem; max-width: calc(100vw - 1rem); border: 1px solid var(--rand); border-radius: 12px; background: #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
+.menue:popover-open { display: flex; flex-direction: column; }
+#leiste .menue button { min-height: 44px; width: 100%; padding: .4rem .9rem; text-align: left; font-size: 1rem; font-weight: 500; color: var(--text); background: #fff; border: 0; border-radius: 8px; }
+#leiste .menue button:hover:not(:disabled) { color: var(--text); background: var(--gruen-hell); }
+#leiste .menue button.gefahr { color: var(--rot); }
+#leiste .menue button.gefahr:hover:not(:disabled) { color: var(--rot); background: var(--rot-hell); }
 
 /* Grundstücke und Zeichnung auf der Karte; die Elemente selbst sind die Tippfläche, der sichtbare Punkt kommt aus ::after */
 .grundstueck-name { font-weight: 600; }
@@ -215,6 +230,7 @@ header { flex-wrap: wrap; }
   header { grid-column: 1 / -1; }
   #leiste { border-top: 0; border-left: 1px solid var(--rand); }
   #laden, #bereichsknoepfe, #grundstueck, #gebaeude, #setzen { flex-direction: column; align-items: stretch; }
+  .kopfzeile { flex: none; }
   #todo, #liste, #stockwerke { padding: .5rem; }
   #einrichten { gap: .5rem; }
   #einrichten > p, #einrichten > div { flex: 1 1 100%; }

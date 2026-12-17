@@ -28,7 +28,6 @@
 <div id="start" hidden>
   <header>
     <h1>Karten-To-dos</h1>
-    <button id="abmelden" type="button" class="zweit">Abmelden</button>
     <p id="offline" role="status" hidden><span id="offlinetext"></span><button id="neuverbinden" type="button" class="zweit">Erneut verbinden</button></p>
   </header>
   <div id="kartenbereich">
@@ -43,29 +42,54 @@
       <p id="ladetext" role="status"></p>
       <button id="nochmal" type="button" hidden>Nochmal versuchen</button>
     </div>
+    <!-- Leisten (S9): ein großer Hauptknopf, der Rest im ⋯-Menü (Browser-Popover, liegt über der Karte). Die Menüs stehen in der Gruppe, verschwinden also mit ihr. -->
     <div id="bereichsknoepfe" hidden>
-      <button id="neu" type="button" class="nurOnline">Neues Grundstück</button>
-      <button id="lauf" type="button">Liste</button>
-      <button id="zurueck" type="button" class="zweit">Zum Startbereich</button>
-      <button id="aendern" type="button" class="zweit nurOnline">Startbereich ändern</button>
+      <div class="aktionen">
+        <button id="lauf" type="button" class="gross">Liste</button>
+        <button id="mehr-bereich" type="button" class="zweit mehr" popovertarget="menu-bereich" aria-label="Mehr">⋯</button>
+      </div>
+      <div id="menu-bereich" class="menue" popover>
+        <button id="neu" type="button" class="nurOnline">Neues Grundstück</button>
+        <button id="aendern" type="button" class="nurOnline">Startbereich ändern</button>
+        <button id="abmelden" type="button">Abmelden</button>
+      </div>
     </div>
     <div id="grundstueck" hidden>
-      <p id="gname"></p>
-      <p id="gzahl"></p>
-      <button id="tneu" type="button" class="nurOnline">Neues To-do</button>
-      <button id="gebneu" type="button" class="nurOnline">Neues Gebäude</button>
-      <button id="gaendern" type="button" class="zweit nurOnline">Ändern</button>
-      <button id="gloeschen" type="button" class="gefahr nurOnline">Löschen</button>
-      <button id="gzurueck" type="button" class="zweit">Zurück</button>
+      <div class="kopfzeile">
+        <button id="gzurueck" type="button" class="zweit" aria-label="Zurück zur Übersicht">✕</button>
+        <div class="titel">
+          <p id="gname"></p>
+          <p id="gzahl"></p>
+        </div>
+      </div>
+      <div class="aktionen">
+        <button id="tneu" type="button" class="gross nurOnline">Neues To-do</button>
+        <button id="mehr-grundstueck" type="button" class="zweit mehr nurOnline" popovertarget="menu-grundstueck" aria-label="Mehr">⋯</button>
+      </div>
+      <div id="menu-grundstueck" class="menue" popover>
+        <button id="gebneu" type="button" class="nurOnline">Neues Gebäude</button>
+        <button id="gaendern" type="button" class="nurOnline">Ändern</button>
+        <button id="gloeschen" type="button" class="gefahr nurOnline">Löschen</button>
+      </div>
       <p id="gfehler" role="alert"></p>
     </div>
     <div id="gebaeude" hidden>
-      <p id="gebname"></p>
-      <p id="gebzahl"></p>
-      <button id="gebstock" type="button">Stockwerke</button>
-      <button id="gebaendern" type="button" class="zweit nurOnline">Ändern</button>
-      <button id="gebloeschen" type="button" class="gefahr nurOnline">Löschen</button>
-      <button id="gebzurueck" type="button" class="zweit">Zurück</button>
+      <div class="kopfzeile">
+        <button id="gebzurueck" type="button" class="zweit" aria-label="Zurück zum Grundstück">✕</button>
+        <div class="titel">
+          <p id="gebname"></p>
+          <p id="gebzahl"></p>
+        </div>
+      </div>
+      <div class="aktionen">
+        <button id="gebgrundriss" type="button" class="gross">Grundriss</button>
+        <button id="mehr-gebaeude" type="button" class="zweit mehr" popovertarget="menu-gebaeude" aria-label="Mehr">⋯</button>
+      </div>
+      <div id="menu-gebaeude" class="menue" popover>
+        <button id="gebstock" type="button">Stockwerke</button>
+        <button id="gebaendern" type="button" class="nurOnline">Ändern</button>
+        <button id="gebloeschen" type="button" class="gefahr nurOnline">Löschen</button>
+      </div>
       <p id="gebfehler" role="alert"></p>
     </div>
     <form id="gebform" hidden>

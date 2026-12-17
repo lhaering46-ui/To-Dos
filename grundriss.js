@@ -1,6 +1,6 @@
 // Grundriss-Editor (S6): Wände zeichnen, Maße eintippen, Ansicht verschieben und zoomen. S7: Türen, Fenster, To-dos.
 // Schnittstelle nach außen: grundrissOeffnen({titel, plan, bearbeitbar, speichern, beiSchliessen, todos, beiTodoNeu, beiTodoTippen}),
-// grundrissSchliessen() und grundrissTodos(liste). pausiert() = true: ein Formular liegt darüber, der Editor lässt die Tasten in Ruhe. todos = [{id, titel, wichtigkeit, x, y}] (Meter); beiTodoNeu(x, y) und beiTodoTippen(id)
+// grundrissSchliessen() und grundrissTodos(liste). S9: opts.stockwerkWechsel = {hoch, tief, gehen(richtung)} zeigt ▲/▼ im Kopf. pausiert() = true: ein Formular liegt darüber, der Editor lässt die Tasten in Ruhe. todos = [{id, titel, wichtigkeit, x, y}] (Meter); beiTodoNeu(x, y) und beiTodoTippen(id)
 // öffnet die App (das Formular liegt über dem Editor, dessen Stand bleibt also erhalten). To-dos setzen geht auch am Handy.
 // Das Rechnen (Einrasten, Länge ändern, Ansicht, Rückgängig) steht in logik.js und ist dort getestet.
 // Alles andere liegt in dieser Funktion, damit keine weiteren Namen im globalen Bereich landen.
@@ -48,6 +48,8 @@
     const w = E.wurzel = dom('div', { id: 'grundriss', class: 'gr', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'gr-titel', hidden: '' }, document.body);
     const kopf = dom('div', { class: 'gr-kopf' }, w);
     E.titel = dom('h2', { id: 'gr-titel' }, kopf);
+    E.hoch = dom('button', { type: 'button', id: 'gr-hoch', class: 'zweit', 'aria-label': 'Ein Stockwerk höher' }, kopf, '▲');
+    E.tief = dom('button', { type: 'button', id: 'gr-tief', class: 'zweit', 'aria-label': 'Ein Stockwerk tiefer' }, kopf, '▼');
     E.speichern = dom('button', { type: 'button', id: 'gr-speichern' }, kopf, 'Speichern');
     E.schliessen = dom('button', { type: 'button', id: 'gr-schliessen', class: 'zweit' }, kopf, 'Schließen');
 
@@ -82,6 +84,8 @@
 
     E.schliessen.addEventListener('click', schliessenKnopf);
     E.speichern.addEventListener('click', speichernKnopf);
+    E.hoch.addEventListener('click', () => stockwerkWechseln(1));
+    E.tief.addEventListener('click', () => stockwerkWechseln(-1));
     E.wand.addEventListener('click', () => werkzeugWaehlen('wand'));
     E.wahl.addEventListener('click', () => werkzeugWaehlen('wahl'));
     E.tuer.addEventListener('click', () => werkzeugWaehlen('tuer'));
@@ -156,6 +160,14 @@
   }
   // Einpassen soll auch To-dos außerhalb der Wände zeigen (als Nulllängen-Wände).
   const einpassListe = () => [...z.waende, ...z.todos.map(t => [t.x, t.y, t.x, t.y])];
+
+  // ▲/▼ im Kopf (S9): opts.stockwerkWechsel = {hoch, tief, gehen(richtung)}; richtung 1 = höher. Ungespeicherte Änderungen: dieselbe Rückfrage wie beim Schließen.
+  function stockwerkWechseln(richtung) {
+    const w = z.opts.stockwerkWechsel;
+    if (z.gesperrt || !w || !(richtung > 0 ? w.hoch : w.tief)) return;
+    if (z.bearbeitbar && geaendert() && !confirm('Änderungen verwerfen?')) return;
+    w.gehen(richtung); // öffnet den Editor neu, der Zustand z wird ersetzt
+  }
 
   function schliessenKnopf() {
     if (z.gesperrt) return;
@@ -594,6 +606,10 @@
     E.todoKnopf.hidden = typeof z.opts.beiTodoNeu !== 'function';
     E.nurlesen.hidden = bearb;
     E.speichern.hidden = !bearb;
+    const wechsel = z.opts.stockwerkWechsel;
+    E.hoch.hidden = E.tief.hidden = !wechsel;
+    E.hoch.disabled = sperr || !(wechsel && wechsel.hoch);
+    E.tief.disabled = sperr || !(wechsel && wechsel.tief);
     E.wand.setAttribute('aria-pressed', String(z.werkzeug === 'wand'));
     E.wahl.setAttribute('aria-pressed', String(z.werkzeug === 'wahl'));
     E.tuer.setAttribute('aria-pressed', String(z.werkzeug === 'tuer'));

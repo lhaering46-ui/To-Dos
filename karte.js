@@ -25,17 +25,41 @@ const todoGruppe = L.layerGroup();        // To-do-Punkte des ausgewählten Grun
 let letzteUebersicht = null;              // [liste, beiAuswahl, zahlen]: zoomend zeichnet sie neu
 let aktuelleZeichnung = null, zeichnungLinie, zeichnungEcken = [], zeichnungMitten = [];
 
+let aktuelleArt = null, handGewaehlt = false; // handGewaehlt: Karte/Luftbild von Hand umgeschaltet, gilt bis zum Neuladen
 function ansichtWaehlen(art) {
   for (const s of Object.values(schichten)) s.remove();
   schichten[art].addTo(karte);
+  aktuelleArt = art;
   for (const b of document.querySelectorAll('#umschalter button')) b.setAttribute('aria-pressed', b.dataset.art === art);
 }
+
+// S9: Liegt die Kartenmitte in Hessen, zeigt die Karte das Luftbild (gibt es nur dort), sonst die Straßenkarte.
+function ansichtAutomatisch() {
+  if (handGewaehlt) return;
+  const m = karte.getCenter(), art = inHessen(m.lat, m.lng) ? 'luftbild' : 'karte';
+  if (art !== aktuelleArt) ansichtWaehlen(art);
+}
+
+// Symbol unter +/−: Tipp geht an beiStartknopf (setzt die App), nie an die Karte (sonst würde beim Einrichten eine Mitte gesetzt).
+let beiStartknopf = null;
+function karteStartknopf(fn) { beiStartknopf = fn; }
+const StartSteuerung = L.Control.extend({
+  onAdd() {
+    const box = L.DomUtil.create('div', 'leaflet-bar'), a = L.DomUtil.create('a', '', box);
+    a.href = '#'; a.id = 'zumstart'; a.textContent = '⌂';
+    a.setAttribute('role', 'button'); a.title = 'Zum Startbereich'; a.setAttribute('aria-label', 'Zum Startbereich');
+    L.DomEvent.disableClickPropagation(box);
+    L.DomEvent.on(a, 'click', e => { L.DomEvent.preventDefault(e); if (beiStartknopf) beiStartknopf(); });
+    return box;
+  },
+});
 
 // Der Behälter muss beim ersten Aufruf sichtbar sein und eine Größe haben. Mehrfach aufrufbar.
 function karteStarten() {
   if (karte) return;
-  karte = L.map('karte', { zoomControl: false, maxZoom: 21 }).fitBounds(HESSEN);
+  karte = L.map('karte', { zoomControl: false, maxZoom: 21, zoomSnap: 0.25 }).fitBounds(HESSEN);
   L.control.zoom({ zoomInTitle: 'Vergrößern', zoomOutTitle: 'Verkleinern' }).addTo(karte);
+  new StartSteuerung({ position: 'topleft' }).addTo(karte);
   karte.attributionControl.setPrefix(false);
   // Leaflet merkt nur Fenstergrößen, nicht, dass die Leiste unter der Karte höher oder niedriger wird (oder die Karte wieder sichtbar).
   new ResizeObserver(() => karte.invalidateSize()).observe(document.getElementById('karte'));
@@ -47,10 +71,11 @@ function karteStarten() {
   zeichnungGruppe.addTo(karte);
   // Ob Umriss oder Punkt und welche Kanten lang genug für eine Kantenmitte sind, hängt vom Zoom ab.
   karte.on('zoomend', () => { if (letzteUebersicht) karteGrundstuecke(...letzteUebersicht); kantenmittenZeigen(); });
-  ansichtWaehlen('karte');
+  ansichtAutomatisch();
+  karte.on('moveend', ansichtAutomatisch);
   document.getElementById('umschalter').addEventListener('click', e => {
     const b = e.target.closest('button');
-    if (b) ansichtWaehlen(b.dataset.art);
+    if (b) { handGewaehlt = true; ansichtWaehlen(b.dataset.art); }
   });
   // Leaflet meldet "click" nicht, wenn die Karte gezogen wurde: Verschieben setzt also keine Mitte.
   // wrap(): nach weitem Verschieben kann die Länge außerhalb von -180..180 liegen, die Datenbank lehnt das ab.
@@ -195,7 +220,11 @@ function karteAufPunkt(breite, laenge) {
   karte.setView([breite, laenge], 19, { animate: false });
 }
 
+// Das Grundstück soll den Bildschirm füllen: NAEHER Zoomstufen näher als "passt ganz hinein" (0 = es passt ganz hinein; mit 0,25 fehlten am Handy Ränder),
+// aber nie näher als "füllt ganz aus" (sonst läge der Bildschirm ganz im Grundstück).
+const NAEHER = 0;
 function karteAufUmriss(umriss) {
   karte.invalidateSize();
-  karte.fitBounds(L.latLngBounds(umriss), { padding: [20, 20] });
+  const rand = L.latLngBounds(umriss), pad = [20, 20];
+  karte.setView(rand.getCenter(), Math.min(karte.getBoundsZoom(rand, false, pad) + NAEHER, karte.getBoundsZoom(rand, true)));
 }

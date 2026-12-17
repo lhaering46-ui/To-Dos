@@ -1,5 +1,5 @@
 // VERSION wird von docs\hochladen.ps1 ersetzt. 'lokal' = Entwicklung: der Worker fasst dann nichts an.
-const VERSION = '20261217091227';
+const VERSION = '20261217105159';
 const CACHE = 'todos-' + VERSION;
 const DATEIEN = ['index.html', 'app.js', 'daten.js', 'bild.js', 'logik.js', 'karte.js', 'grundriss.js', 'grundriss.css', 'stil.css', 'leaflet.css', 'leaflet.js', 'supabase.js', 'manifest.json', 'icon.png'];
 
