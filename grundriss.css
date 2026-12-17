@@ -70,3 +70,15 @@
   .gr-laenge input { flex: none; width: 100%; }
   .gr-laenge label { margin: .1rem 0; }
 }
+
+/* S7: Türen, Fenster, To-dos auf dem Plan */
+.gr-ebene-oeff, .gr-ebene-todos { pointer-events: none; }
+.gr-luecke { stroke: #fff; stroke-linecap: butt; }
+.gr-tuer { stroke: var(--gruen-dunkel); fill: none; stroke-linecap: butt; }
+.gr-fenster { stroke: #1565c0; stroke-linecap: butt; }
+.gr-oeff-gewaehlt { stroke: var(--orange); }
+.gr-todo { stroke: #fff; stroke-width: 2.5; }
+.gr-todo-hoch { fill: #c62828; }
+.gr-todo-normal { fill: #1565c0; }
+.gr-todo-niedrig { fill: #6b7b73; }
+.gr-todotext { font: 600 12px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--text); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }

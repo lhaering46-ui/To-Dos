@@ -1,5 +1,7 @@
-// Grundriss-Editor (S6): Wände zeichnen, Maße eintippen, Ansicht verschieben und zoomen.
-// Schnittstelle nach außen: grundrissOeffnen({titel, plan, bearbeitbar, speichern, beiSchliessen}) und grundrissSchliessen().
+// Grundriss-Editor (S6): Wände zeichnen, Maße eintippen, Ansicht verschieben und zoomen. S7: Türen, Fenster, To-dos.
+// Schnittstelle nach außen: grundrissOeffnen({titel, plan, bearbeitbar, speichern, beiSchliessen, todos, beiTodoNeu, beiTodoTippen}),
+// grundrissSchliessen() und grundrissTodos(liste). pausiert() = true: ein Formular liegt darüber, der Editor lässt die Tasten in Ruhe. todos = [{id, titel, wichtigkeit, x, y}] (Meter); beiTodoNeu(x, y) und beiTodoTippen(id)
+// öffnet die App (das Formular liegt über dem Editor, dessen Stand bleibt also erhalten). To-dos setzen geht auch am Handy.
 // Das Rechnen (Einrasten, Länge ändern, Ansicht, Rückgängig) steht in logik.js und ist dort getestet.
 // Alles andere liegt in dieser Funktion, damit keine weiteren Namen im globalen Bereich landen.
 (function () {
@@ -10,6 +12,8 @@
   const GRIFF_PX = 16;    // Tippfläche eines Endpunkts (32 px Durchmesser, sichtbar 24 px)
   const RAND_PX = 56;     // Rand beim Einpassen, damit auch die Maßtexte neben den Wänden Platz haben
   const FANG_PX = 14;     // Fangradius für Wand-Endpunkte
+  const TODO_PX = 18;     // Tippen so nah an einem To-do-Punkt öffnet es
+  const OEFF_PX = 20;     // Tür/Fenster setzen: so nah an einer Wand reicht
   const GITTER = [1, 5, 10, 50, 100, 500];                          // grobe Rasterweite in m, je nach Zoom
   const GITTER_FEIN = { 1: 0.1, 5: 1, 10: 1, 50: 10, 100: 10, 500: 100 };
   const SKALA = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500]; // Längen für den Maßstabsbalken
@@ -52,18 +56,21 @@
     E.leiste = leiste;
     E.wand = dom('button', { type: 'button', id: 'gr-wand', 'aria-pressed': 'false' }, leiste, 'Wand zeichnen');
     E.wahl = dom('button', { type: 'button', id: 'gr-wahl', 'aria-pressed': 'false' }, leiste, 'Auswählen');
+    E.tuer = dom('button', { type: 'button', id: 'gr-tuer', 'aria-pressed': 'false' }, leiste, 'Tür setzen');
+    E.fenster = dom('button', { type: 'button', id: 'gr-fenster', 'aria-pressed': 'false' }, leiste, 'Fenster setzen');
+    E.todoKnopf = dom('button', { type: 'button', id: 'gr-todo', 'aria-pressed': 'false' }, leiste, 'To-do setzen');
     E.fertig = dom('button', { type: 'button', id: 'gr-fertig', class: 'zweit' }, leiste, 'Fertig');
     E.rueck = dom('button', { type: 'button', id: 'gr-rueck', class: 'zweit' }, leiste, 'Rückgängig');
     E.vor = dom('button', { type: 'button', id: 'gr-vor', class: 'zweit' }, leiste, 'Wiederholen');
     E.loeschen = dom('button', { type: 'button', id: 'gr-loeschen', class: 'gefahr' }, leiste, 'Wand löschen');
     const lg = E.laengeBox = dom('div', { class: 'gr-laenge' }, leiste);
-    dom('label', { for: 'gr-laenge' }, lg, 'Länge in Metern');
+    E.laengeLabel = dom('label', { for: 'gr-laenge' }, lg, 'Länge in Metern');
     E.laenge = dom('input', { id: 'gr-laenge', type: 'text', inputmode: 'decimal', autocomplete: 'off', 'aria-describedby': 'gr-laengenfehler' }, lg);
     E.nurlesen = dom('p', { class: 'gr-nurlesen' }, leiste, 'Zeichnen geht am PC.');
 
     E.flaeche = dom('div', { class: 'gr-flaeche' }, mitte);
     E.svg = svg('svg', { class: 'gr-svg', role: 'img', 'aria-label': 'Grundriss, Zeichenfläche' }, E.flaeche);
-    for (const n of ['gitter', 'waende', 'masse', 'auswahl', 'vorschau', 'massstab']) E['g_' + n] = svg('g', { class: 'gr-ebene-' + n }, E.svg);
+    for (const n of ['gitter', 'waende', 'oeff', 'masse', 'todos', 'auswahl', 'vorschau', 'massstab']) E['g_' + n] = svg('g', { class: 'gr-ebene-' + n }, E.svg);
     const meldungen = dom('div', { class: 'gr-meldungen' }, E.flaeche);
     E.hinweis = dom('p', { class: 'gr-hinweis' }, meldungen);
     E.laengenfehler = dom('p', { id: 'gr-laengenfehler', class: 'gr-fehler', role: 'alert' }, meldungen);
@@ -77,6 +84,9 @@
     E.speichern.addEventListener('click', speichernKnopf);
     E.wand.addEventListener('click', () => werkzeugWaehlen('wand'));
     E.wahl.addEventListener('click', () => werkzeugWaehlen('wahl'));
+    E.tuer.addEventListener('click', () => werkzeugWaehlen('tuer'));
+    E.fenster.addEventListener('click', () => werkzeugWaehlen('fenster'));
+    E.todoKnopf.addEventListener('click', () => werkzeugWaehlen(z.werkzeug === 'todo' ? 'wahl' : 'todo'));
     E.fertig.addEventListener('click', kettenEnde);
     E.rueck.addEventListener('click', rueckgaengig);
     E.vor.addEventListener('click', wiederholen);
@@ -111,7 +121,7 @@
       plan: opts.plan && typeof opts.plan === 'object' ? kopie(opts.plan) : {},
       waende, gespeichert: JSON.stringify(waende), verlauf: verlaufNeu(100),
       werkzeug: bearbeitbar && !waende.length ? 'wand' : 'wahl',
-      start: null, auswahl: -1, ansicht: { ox: 0, oy: 0, s: 40 },
+      start: null, auswahl: -1, oeff: -1, todos: Array.isArray(opts.todos) ? opts.todos : [], ansicht: { ox: 0, oy: 0, s: 40 },
       zeiger: new Map(), pinch: null, ziehen: null, hoverPx: null, alt: false,
       gesperrt: false, laengeFeld: null, groesse: [0, 0],
     };
@@ -121,7 +131,7 @@
     E.wurzel.removeAttribute('aria-busy');
     if (!tastenAn) { document.addEventListener('keydown', taste, true); document.addEventListener('keyup', tasteHoch, true); tastenAn = true; }
     z.groesse = [E.flaeche.clientWidth || 800, E.flaeche.clientHeight || 600];
-    z.ansicht = ansichtEinpassen(z.waende, z.groesse[0], z.groesse[1], RAND_PX);
+    z.ansicht = ansichtEinpassen(einpassListe(), z.groesse[0], z.groesse[1], RAND_PX);
     zeichnen();
     try { E.schliessen.focus(); } catch (e) { /* egal */ }
   }
@@ -136,6 +146,15 @@
   }
 
   function grundrissSchliessen() { zumachen(); }
+
+  // Die App meldet geänderte To-dos (nach Speichern, Löschen, Abhaken im Formular): nur neu zeichnen.
+  function grundrissTodos(liste) {
+    if (!z || !E.wurzel || E.wurzel.hidden) return;
+    z.todos = Array.isArray(liste) ? liste : [];
+    zeichnen();
+  }
+  // Einpassen soll auch To-dos außerhalb der Wände zeigen (als Nulllängen-Wände).
+  const einpassListe = () => [...z.waende, ...z.todos.map(t => [t.x, t.y, t.x, t.y])];
 
   function schliessenKnopf() {
     if (z.gesperrt) return;
@@ -177,7 +196,7 @@
     if (!neu) return;
     z.waende = neu; z.start = null;
     if (z.auswahl >= neu.length) z.auswahl = -1;
-    z.laengeFeld = null;
+    z.oeff = -1; z.laengeFeld = null;
     zeichnen();
   }
   function rueckgaengig() { if (z.bearbeitbar && !z.gesperrt) stand(verlaufRueckgaengig(z.verlauf, z.waende)); }
@@ -185,15 +204,19 @@
 
   function waehlenLoeschen() {
     if (!z.bearbeitbar || z.gesperrt || z.auswahl < 0) return;
-    aendern(z.waende.filter((_, i) => i !== z.auswahl));
-    z.auswahl = -1; z.laengeFeld = null;
+    if (z.oeff >= 0) { // nur die Tür/das Fenster, die Wand bleibt gewählt
+      const neu = oeffnungLoeschen(z.waende, z.auswahl, z.oeff);
+      if (neu) aendern(neu);
+      z.oeff = -1;
+    } else { aendern(z.waende.filter((_, i) => i !== z.auswahl)); z.auswahl = -1; }
+    z.laengeFeld = null;
     zeichnen();
   }
 
   function werkzeugWaehlen(w) {
-    if (!z.bearbeitbar || z.gesperrt) return;
-    z.werkzeug = w; z.start = null; z.hoverPx = null;
-    if (w === 'wand') z.auswahl = -1;
+    if (z.gesperrt || (!z.bearbeitbar && w !== 'todo' && w !== 'wahl') || (w === 'todo' && !z.opts.beiTodoNeu)) return; // am Handy nur Ansehen und To-dos
+    z.werkzeug = w; z.start = null; z.hoverPx = null; E.laengenfehler.textContent = '';
+    if (w !== 'wahl') { z.auswahl = -1; z.oeff = -1; }
     z.laengeFeld = null;
     zeichnen();
   }
@@ -203,10 +226,12 @@
     if (!z.bearbeitbar || z.gesperrt || z.auswahl < 0) return;
     const text = E.laenge.value;
     if (text === z.laengeFeld) return; // nichts getippt
-    const l = laengeLesen(text);
-    const neu = l == null ? null : laengeAendern(z.waende, z.auswahl, l);
+    const l = laengeLesen(text), oe = z.oeff >= 0;
+    const neu = l == null ? null : oe ? oeffnungBreite(z.waende, z.auswahl, z.oeff, l) : laengeAendern(z.waende, z.auswahl, l);
     if (!neu) {
-      E.laengenfehler.textContent = l == null ? 'Bitte eine Länge zwischen 0,01 und 200 Metern eingeben.' : 'Diese Länge geht nicht: eine andere Wand würde dadurch zu kurz.';
+      E.laengenfehler.textContent = oe
+        ? (l == null ? 'Bitte eine Breite eingeben (mindestens 0,1 Meter).' : 'Diese Breite passt nicht: die Wand ist zu kurz oder es stößt an eine andere Tür/ein anderes Fenster.')
+        : (l == null ? 'Bitte eine Länge zwischen 0,01 und 200 Metern eingeben.' : 'Diese Länge geht nicht: eine andere Wand würde dadurch zu kurz (oder eine Tür/ein Fenster passt nicht mehr).');
       E.laenge.setAttribute('aria-invalid', 'true');
       return;
     }
@@ -222,7 +247,7 @@
     z.ansicht = ansichtZoomen(z.ansicht, faktor, w / 2, h / 2);
     zeichnen();
   }
-  function einpassen() { z.ansicht = ansichtEinpassen(z.waende, E.flaeche.clientWidth || 800, E.flaeche.clientHeight || 600, RAND_PX); zeichnen(); }
+  function einpassen() { z.ansicht = ansichtEinpassen(einpassListe(), E.flaeche.clientWidth || 800, E.flaeche.clientHeight || 600, RAND_PX); zeichnen(); }
   function groesseGeaendert() {
     if (!z || E.wurzel.hidden) return;
     const w = E.flaeche.clientWidth, h = E.flaeche.clientHeight;
@@ -250,7 +275,7 @@
     z.zeiger.set(e.pointerId, { x: p[0], y: p[1], x0: p[0], y0: p[1], bewegt: e.button === 1 });
     z.alt = e.altKey;
     if (z.zeiger.size === 2) { ziehenAbbrechen(); pinchStart(); return; }
-    if (z.zeiger.size === 1 && z.bearbeitbar && z.werkzeug === 'wahl' && z.auswahl >= 0) {
+    if (z.zeiger.size === 1 && z.bearbeitbar && z.werkzeug === 'wahl' && z.auswahl >= 0 && z.oeff < 0) {
       const w = z.waende[z.auswahl], a = z.ansicht;
       let beste = -1, bestD = GRIFF_PX;
       for (let i = 0; i < 2; i++) {
@@ -337,6 +362,14 @@
 
   // Tippen: Wand zeichnen (Start/Ende setzen) oder Wand wählen
   function tippen(p, maus) {
+    if (z.werkzeug === 'todo') { // Stelle auf 0,1 m genau; das Formular der App öffnet sich über dem Editor
+      const m = zuMeter(p), rund = x => Math.round(x * 10) / 10 + 0;
+      z.werkzeug = 'wahl';
+      zeichnen();
+      if (typeof z.opts.beiTodoNeu === 'function') z.opts.beiTodoNeu(rund(m[0]), rund(m[1]));
+      return;
+    }
+    if (z.bearbeitbar && (z.werkzeug === 'tuer' || z.werkzeug === 'fenster')) { oeffnungPlatzieren(zuMeter(p)); return; }
     if (z.bearbeitbar && z.werkzeug === 'wand') {
       const f = endpunktEinrasten(z.start, zuMeter(p), z.waende, z.ansicht.s, { fangPx: FANG_PX, freieRichtung: z.alt });
       if (!z.start) z.start = [f.x, f.y];
@@ -346,12 +379,35 @@
       }
       z.hoverPx = maus ? p : null;
     } else {
+      const t = todoAn(p);
+      if (t) { if (typeof z.opts.beiTodoTippen === 'function') z.opts.beiTodoTippen(t.id); return; }
       const m = zuMeter(p);
       const i = wandAnPunkt(m, z.waende, Math.max(WAND_PX / z.ansicht.s, 0.085));
-      if (i !== z.auswahl) z.laengeFeld = null;
-      z.auswahl = i;
+      const o = i >= 0 ? oeffnungAn(z.waende[i], m) : -1;
+      if (i !== z.auswahl || o !== z.oeff) z.laengeFeld = null;
+      z.auswahl = i; z.oeff = o;
       E.laengenfehler.textContent = ''; E.laenge.removeAttribute('aria-invalid');
     }
+    zeichnen();
+  }
+
+  // To-do-Punkt unter dem Finger (nächster innerhalb TODO_PX) oder null.
+  function todoAn(p) {
+    let best = null, bestD = TODO_PX;
+    for (const t of z.todos) {
+      const q = meterZuPixel(z.ansicht, t.x, t.y), d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (d <= bestD) { best = t; bestD = d; }
+    }
+    return best;
+  }
+
+  // Tür/Fenster auf die angetippte Wand setzen (Mitte auf 5 cm genau), danach bleibt das Werkzeug aktiv.
+  function oeffnungPlatzieren(m) {
+    const i = wandAnPunkt(m, z.waende, Math.max(OEFF_PX / z.ansicht.s, 0.1));
+    const neu = i < 0 ? null : oeffnungSetzen(z.waende, i, z.werkzeug, Math.round(wandPosition(z.waende[i], m) * 20) / 20);
+    if (!neu) { E.laengenfehler.textContent = i < 0 ? 'Bitte auf eine Wand tippen.' : 'Hier passt es nicht: die Wand ist zu kurz oder es stößt an eine andere Tür/ein anderes Fenster.'; zeichnen(); return; }
+    E.laengenfehler.textContent = '';
+    aendern(neu);
     zeichnen();
   }
 
@@ -360,6 +416,7 @@
 
   function taste(e) {
     if (!z || E.wurzel.hidden) return;
+    if (typeof z.opts.pausiert === 'function' && z.opts.pausiert()) return; // das To-do-Formular darüber braucht die Tasten
     if (e.key === 'Tab') { // Fokus bleibt im Editor
       const f = [...E.wurzel.querySelectorAll('button, input')].filter(n => !n.disabled && n.offsetParent !== null);
       if (!f.length) return;
@@ -383,7 +440,8 @@
       if (imFeld) { E.laenge.value = z.laengeFeld == null ? '' : z.laengeFeld; E.laengenfehler.textContent = ''; E.laenge.removeAttribute('aria-invalid'); E.laenge.blur(); }
       else if (z.ziehen) { ziehenAbbrechen(); zeichnen(); }
       else if (z.start) kettenEnde();
-      else if (z.auswahl >= 0) { z.auswahl = -1; z.laengeFeld = null; zeichnen(); }
+      else if (z.werkzeug === 'tuer' || z.werkzeug === 'fenster' || z.werkzeug === 'todo') werkzeugWaehlen('wahl');
+      else if (z.auswahl >= 0) { z.auswahl = -1; z.oeff = -1; z.laengeFeld = null; zeichnen(); }
     } else if (e.key === 'Enter' && imFeld) {
       e.preventDefault(); laengeUebernehmen();
     }
@@ -397,6 +455,8 @@
     const w = E.flaeche.clientWidth || z.groesse[0], h = E.flaeche.clientHeight || z.groesse[1];
     gitterZeichnen(w, h);
     waendeZeichnen();
+    oeffnungenZeichnen();
+    todosZeichnen();
     auswahlZeichnen();
     vorschauZeichnen();
     massstabZeichnen(h);
@@ -430,11 +490,48 @@
       const p = meterZuPixel(a, w[0], w[1]), q = meterZuPixel(a, w[2], w[3]);
       svg('line', { class: klasse, x1: zahl(p[0]), y1: zahl(p[1]), x2: zahl(q[0]), y2: zahl(q[1]), 'stroke-width': zahl(dicke()), 'data-nr': i }, g);
     };
-    z.waende.forEach((w, i) => { if (i !== z.auswahl) linie(w, 'gr-wand', i); });
-    if (z.auswahl >= 0 && z.waende[z.auswahl]) linie(z.waende[z.auswahl], 'gr-wand gr-gewaehlt', z.auswahl);
-    z.waende.forEach((w, i) => masszeichnen(gm, w, i === z.auswahl ? 'gr-mass gr-mass-gewaehlt' : 'gr-mass', i === z.auswahl));
+    const wandGew = z.oeff < 0 ? z.auswahl : -1; // ist eine Tür/ein Fenster gewählt, leuchtet nur dieses
+    z.waende.forEach((w, i) => { if (i !== wandGew) linie(w, 'gr-wand', i); });
+    if (wandGew >= 0 && z.waende[wandGew]) linie(z.waende[wandGew], 'gr-wand gr-gewaehlt', wandGew);
+    z.waende.forEach((w, i) => masszeichnen(gm, w, i === wandGew ? 'gr-mass gr-mass-gewaehlt' : 'gr-mass', i === wandGew));
     if (z.bearbeitbar && z.werkzeug === 'wand') { // Endpunkte als kleine Punkte, damit man sie zum Einrasten sieht
       for (const e of wandEndpunkte(z.waende)) { const p = meterZuPixel(a, e[0], e[1]); svg('circle', { class: 'gr-ende', cx: zahl(p[0]), cy: zahl(p[1]), r: 4 }, g); }
+    }
+  }
+
+  // Türen (weiße Lücke, Türblatt, Schwenkbogen) und Fenster (weiße Lücke, blaue Linie) auf den Wänden.
+  function oeffnungenZeichnen() {
+    const a = z.ansicht, g = E.g_oeff;
+    leeren(g);
+    z.waende.forEach((w, wi) => {
+      const o = wandOeffnungen(w);
+      if (!o.length) return;
+      const p = meterZuPixel(a, w[0], w[1]), q = meterZuPixel(a, w[2], w[3]), l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const ux = (q[0] - p[0]) / l, uy = (q[1] - p[1]) / l, d = dicke();
+      o.forEach(([art, pos, breite], oi) => {
+        const gew = wi === z.auswahl && oi === z.oeff, r = breite * a.s;
+        const von = [p[0] + ux * (pos - breite / 2) * a.s, p[1] + uy * (pos - breite / 2) * a.s], bis = [von[0] + ux * r, von[1] + uy * r];
+        const linie = (klasse, x1, y1, x2, y2, breitePx) => svg('line', { class: klasse, x1: zahl(x1), y1: zahl(y1), x2: zahl(x2), y2: zahl(y2), 'stroke-width': zahl(breitePx), 'data-wand': wi, 'data-nr': oi }, g);
+        linie('gr-luecke', von[0], von[1], bis[0], bis[1], d + 2);
+        const klasse = (art === 'tuer' ? 'gr-tuer' : 'gr-fenster') + (gew ? ' gr-oeff-gewaehlt' : '');
+        if (art === 'fenster') linie(klasse, von[0], von[1], bis[0], bis[1], Math.max(2, d * 0.5));
+        else { // Türblatt senkrecht zur Wand am Scharnier (Wandanfang der Öffnung), Bogen bis zum anderen Ende
+          const hx = von[0] - uy * r, hy = von[1] + ux * r;
+          linie(klasse, von[0], von[1], hx, hy, 2.5);
+          svg('path', { class: klasse + ' gr-bogen', d: `M${zahl(hx)} ${zahl(hy)}A${zahl(r)} ${zahl(r)} 0 0 0 ${zahl(bis[0])} ${zahl(bis[1])}`, 'stroke-width': 1.5, 'data-wand': wi, 'data-nr': oi }, g);
+        }
+      });
+    });
+  }
+
+  // To-dos als Punkt in der Farbe der Wichtigkeit, mit dem Titel daneben (antippbar über todoAn, nicht über das SVG).
+  function todosZeichnen() {
+    const g = E.g_todos, a = z.ansicht;
+    leeren(g);
+    for (const t of z.todos) {
+      const q = meterZuPixel(a, t.x, t.y);
+      svg('circle', { class: 'gr-todo gr-todo-' + t.wichtigkeit, cx: zahl(q[0]), cy: zahl(q[1]), r: 9, 'data-id': t.id }, g);
+      svg('text', { class: 'gr-todotext', x: zahl(q[0]), y: zahl(q[1] + 21) }, g, t.titel.length > 24 ? t.titel.slice(0, 23) + '…' : t.titel);
     }
   }
 
@@ -450,7 +547,7 @@
   function auswahlZeichnen() {
     const g = E.g_auswahl, a = z.ansicht;
     leeren(g);
-    if (!z.bearbeitbar || z.werkzeug !== 'wahl' || z.auswahl < 0 || !z.waende[z.auswahl]) return;
+    if (!z.bearbeitbar || z.werkzeug !== 'wahl' || z.auswahl < 0 || z.oeff >= 0 || !z.waende[z.auswahl]) return;
     const w = z.waende[z.auswahl];
     for (let i = 0; i < 2; i++) { const p = meterZuPixel(a, w[i * 2], w[i * 2 + 1]); svg('circle', { class: 'gr-griff', cx: zahl(p[0]), cy: zahl(p[1]), r: 12 }, g); }
   }
@@ -492,30 +589,40 @@
   function knoepfe() {
     const bearb = z.bearbeitbar, sperr = z.gesperrt, sel = z.auswahl >= 0 && z.waende[z.auswahl];
     E.svg.setAttribute('class', 'gr-svg' + (bearb && z.werkzeug === 'wand' ? ' gr-zeichnen' : ''));
-    for (const n of [E.wand, E.wahl, E.fertig, E.rueck, E.vor, E.loeschen, E.laengeBox]) n.hidden = !bearb;
+    for (const n of [E.wand, E.wahl, E.tuer, E.fenster, E.fertig, E.rueck, E.vor, E.loeschen, E.laengeBox]) n.hidden = !bearb;
+    E.todoKnopf.hidden = typeof z.opts.beiTodoNeu !== 'function';
     E.nurlesen.hidden = bearb;
     E.speichern.hidden = !bearb;
     E.wand.setAttribute('aria-pressed', String(z.werkzeug === 'wand'));
     E.wahl.setAttribute('aria-pressed', String(z.werkzeug === 'wahl'));
-    E.wand.disabled = E.wahl.disabled = sperr;
+    E.tuer.setAttribute('aria-pressed', String(z.werkzeug === 'tuer'));
+    E.fenster.setAttribute('aria-pressed', String(z.werkzeug === 'fenster'));
+    E.todoKnopf.setAttribute('aria-pressed', String(z.werkzeug === 'todo'));
+    E.wand.disabled = E.wahl.disabled = E.tuer.disabled = E.fenster.disabled = E.todoKnopf.disabled = sperr;
     E.fertig.disabled = sperr || !z.start;
     E.rueck.disabled = sperr || !z.verlauf.rueck.length;
     E.vor.disabled = sperr || !z.verlauf.vor.length;
+    const oel = sel && z.oeff >= 0 ? wandOeffnungen(sel)[z.oeff] : null; // gewählte Tür/gewähltes Fenster
     E.loeschen.disabled = sperr || !sel;
+    E.loeschen.textContent = oel ? (oel[0] === 'tuer' ? 'Tür löschen' : 'Fenster löschen') : 'Wand löschen';
+    E.laengeLabel.textContent = oel ? 'Breite in Metern' : 'Länge in Metern';
     E.speichern.disabled = sperr || !geaendert();
     E.speichern.textContent = sperr ? 'Speichert …' : 'Speichern';
     E.schliessen.disabled = E.plus.disabled = E.minus.disabled = E.einpassen.disabled = sperr;
     E.laenge.disabled = sperr || !sel || z.werkzeug !== 'wahl';
-    const text = sel && z.werkzeug === 'wahl' ? zahl(wandLaenge(sel)).replace('.', ',') : '';
+    const text = sel && z.werkzeug === 'wahl' ? zahl(oel ? oel[2] : wandLaenge(sel)).replace('.', ',') : '';
     if (z.laengeFeld !== text) { E.laenge.value = text; z.laengeFeld = text; }
     E.laenge.placeholder = sel ? '' : 'Wand wählen';
     let hinweis;
-    if (!bearb) hinweis = sel ? 'Wand: ' + laengeText(wandLaenge(sel)) : 'Wand antippen zeigt die Länge.';
+    if (z.werkzeug === 'todo') hinweis = 'Tippe auf die Stelle des To-dos.';
+    else if (!bearb) hinweis = oel ? (oel[0] === 'tuer' ? 'Tür' : 'Fenster') + ': ' + laengeText(oel[2]) + ' breit' : sel ? 'Wand: ' + laengeText(wandLaenge(sel)) : 'Wand antippen zeigt die Länge, To-do antippen öffnet es.';
+    else if (z.werkzeug === 'tuer' || z.werkzeug === 'fenster') hinweis = (z.werkzeug === 'tuer' ? 'Tür' : 'Fenster') + ' setzen: Wand antippen. Esc beendet.';
     else if (z.werkzeug === 'wand') hinweis = z.start ? 'Tippen setzt das Ende, dort beginnt die nächste Wand. „Fertig“/Esc beendet. Alt = frei.' : 'Tippen setzt den Startpunkt der Wand.';
-    else hinweis = sel ? 'Endpunkte ziehen oder Länge eintippen.' : 'Wand antippen zum Auswählen.';
+    else hinweis = oel ? 'Breite eintippen oder löschen.' : sel ? 'Endpunkte ziehen oder Länge eintippen.' : 'Wand, Tür, Fenster oder To-do antippen.';
     E.hinweis.textContent = hinweis;
   }
 
   window.grundrissOeffnen = grundrissOeffnen;
   window.grundrissSchliessen = grundrissSchliessen;
+  window.grundrissTodos = grundrissTodos;
 })();

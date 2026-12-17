@@ -10,8 +10,8 @@ let speichert = false; // Speichern oder Löschen läuft
 let grundstuecke = [];  // [{id, name, umriss}], nach Name sortiert
 let gewaehlt = null;    // id des ausgewählten Grundstücks
 let zeichnung = null;   // beim Anlegen/Ändern: {id, neu, ecken, aktiv (Index oder -1)}
-let todos = [];         // offene To-dos auf der Karte, Felder wie TODO_SPALTEN in daten.js
-// Offenes To-do-Formular: {id, neu, breite, laenge, bildpfad (gespeichertes Bild), bild, start}.
+let todos = [];         // alle offenen To-dos (Karte und Grundrisse), Felder wie TODO_SPALTEN in daten.js
+// Offenes To-do-Formular: {id, neu, breite, laenge (Karte) oder stockwerk, planX, planY (Grundriss), bildpfad (gespeichertes Bild), bild, start}.
 // bild: null = unverändert, 'weg' = entfernen, {pfad, blob} = neues Foto. start = Formularstand beim Öffnen (für "Änderungen verwerfen?").
 let bearbeitet = null;
 let listeAnsicht = 'offen'; // 'offen' | 'archiv'
@@ -53,7 +53,7 @@ function leisteZeigen(name) {
   for (const id of ['laden', 'bereichsknoepfe', 'grundstueck', 'gebaeude', 'gebform', 'zeichnen', 'setzen', 'einrichten', 'todo']) $(id).hidden = id !== name;
 }
 
-// {grundstueck_id: Zahl der offenen To-dos}
+// {grundstueck_id: Zahl der offenen To-dos}, Karte und Grundrisse zusammen
 function offeneZahlen() {
   const z = {};
   for (const t of todos) z[t.grundstueck_id] = (z[t.grundstueck_id] || 0) + 1;
@@ -90,7 +90,7 @@ const gewaehltesGrundstueck = () => grundstuecke.find(g => g.id === gewaehlt);
 function auswaehlen(id) {
   if (speichert) return; // während des Löschens
   gewaehlt = id; zeichnung = gewGeb = gebForm = null;
-  const g = gewaehltesGrundstueck(), n = todosHier().length;
+  const g = gewaehltesGrundstueck(), n = todos.filter(t => t.grundstueck_id === gewaehlt).length;
   $('gname').textContent = g.name;
   $('gzahl').textContent = n ? `${n} offene${n === 1 ? 's' : ''} To-do${n === 1 ? '' : 's'}` : 'Noch keine To-dos.';
   $('gfehler').textContent = '';
@@ -102,7 +102,9 @@ function auswaehlen(id) {
   karteAufUmriss(g.umriss);
 }
 
-const todosHier = () => todos.filter(t => t.grundstueck_id === gewaehlt);
+const todosHier = () => todos.filter(t => t.grundstueck_id === gewaehlt && !t.stockwerk_id); // die auf der Karte
+// Die To-dos eines Grundrisses für den Editor.
+const planTodos = id => todos.filter(t => t.stockwerk_id === id).map(t => ({ id: t.id, titel: t.titel, wichtigkeit: t.wichtigkeit, x: t.plan_x, y: t.plan_y }));
 
 const grundstueckKnoepfeSperren = () => { for (const b of $('grundstueck').querySelectorAll('button')) b.disabled = speichert; };
 
@@ -313,6 +315,8 @@ $('gebloeschen').addEventListener('click', async () => {
   speichert = false;
   gebaeudeKnoepfeSperren();
   if (fehler) { $('gebfehler').textContent = fehler; return; }
+  const weg = stockwerkeVon(g.id).map(s => s.id);
+  todos = todos.filter(t => !weg.includes(t.stockwerk_id)); archiv = null;
   gebaeude = gebaeude.filter(x => x.id !== g.id);
   stockwerke = stockwerke.filter(s => s.gebaeude_id !== g.id);
   auswaehlen(gewaehlt);
@@ -435,6 +439,7 @@ async function stockwerkLoeschenFragen(s) {
   speichert = false;
   if (fehler) { $('sfehler').textContent = fehler; stockwerkeSperren(); return; }
   stockwerke = stockwerke.filter(x => x.id !== s.id);
+  todos = todos.filter(t => t.stockwerk_id !== s.id); archiv = null; // die To-dos darin sind mit weg
   if (umbenennen === s.id) umbenennen = null;
   stockwerkeZeigen();
 }
@@ -466,7 +471,11 @@ function grundrissStarten(s) {
     grundrissOeffnen({
       titel: `${g.name} · ${s.name}`,
       plan: structuredClone(s.plan),
-      bearbeitbar: matchMedia('(pointer: fine)').matches, // Zeichnen nur am PC, am Handy nur ansehen
+      bearbeitbar: matchMedia('(pointer: fine)').matches, // Zeichnen nur am PC, am Handy nur ansehen (To-dos setzen geht überall)
+      todos: planTodos(s.id),
+      beiTodoNeu: (x, y) => formOeffnen(null, null, { stockwerk: s.id, x, y }),
+      beiTodoTippen: id => formOeffnen(id),
+      pausiert: () => !$('todo').hidden,
       speichern: async plan => {
         if (speichert) throw new Error('Es läuft schon eine Speicherung. Bitte warte kurz.');
         speichert = true;
@@ -498,13 +507,14 @@ function setzenStarten() {
   });
 }
 
-// id = vorhandenes To-do öffnen; ohne id ein neues an der Stelle stelle ({lat, lng}).
-function formOeffnen(id, stelle) {
+// id = vorhandenes To-do öffnen; ohne id ein neues an der Stelle stelle ({lat, lng}) auf der Karte
+// oder, mit plan = {stockwerk, x, y}, im Grundriss (der Editor bleibt darunter offen).
+function formOeffnen(id, stelle, plan) {
   if (speichert) return;
   const t = id && todos.find(x => x.id === id);
   bearbeitet = t
-    ? { id: t.id, neu: false, breite: t.breite, laenge: t.laenge, bildpfad: t.bildpfad, bild: null }
-    : { id: crypto.randomUUID(), neu: true, breite: stelle.lat, laenge: stelle.lng, bildpfad: null, bild: null };
+    ? { id: t.id, neu: false, breite: t.breite, laenge: t.laenge, stockwerk: t.stockwerk_id, planX: t.plan_x, planY: t.plan_y, bildpfad: t.bildpfad, bild: null }
+    : { id: crypto.randomUUID(), neu: true, breite: plan ? null : stelle.lat, laenge: plan ? null : stelle.lng, stockwerk: plan ? plan.stockwerk : null, planX: plan ? plan.x : null, planY: plan ? plan.y : null, bildpfad: null, bild: null };
   $('tkopf').textContent = t ? 'To-do' : 'Neues To-do';
   $('ttitel').value = t ? t.titel : '';
   $('tbeschreibung').value = (t && t.beschreibung) || '';
@@ -513,6 +523,7 @@ function formOeffnen(id, stelle) {
   $('tmaterial').replaceChildren(...(t ? t.material : []).map(m => materialZeile(m.text, m.erledigt)));
   $('tfehler').textContent = '';
   $('tloeschen').hidden = $('terledigt').hidden = !t;
+  $('tstelle').hidden = !!bearbeitet.stockwerk; // im Grundriss: löschen und neu setzen
   bildZeigen();
   formZeigen();
   bearbeitet.start = formStand();
@@ -520,15 +531,18 @@ function formOeffnen(id, stelle) {
 }
 
 function formZeigen() {
-  karteTippen(null); karteEntwurf(null);
-  leisteZeigen('todo');
+  if (bearbeitet.stockwerk) $('todo').hidden = false; // Grundriss: Leiste und Karte bleiben, wie sie sind
+  else { karteTippen(null); karteEntwurf(null); leisteZeigen('todo'); }
   todoKnoepfe();
 }
 
 function formSchliessen() {
+  const stockwerk = bearbeitet.stockwerk;
   bearbeitet = null;
   vorschauWeg();
-  auswaehlen(gewaehlt);
+  if (!stockwerk) return auswaehlen(gewaehlt);
+  $('todo').hidden = true; // zurück zum Editor, der darunter offen geblieben ist
+  grundrissTodos(planTodos(stockwerk));
 }
 
 function todoKnoepfe() {
@@ -555,7 +569,7 @@ const materialListe = () => [...$('tmaterial').children]
   .filter(m => m.text);
 
 const formStand = () => JSON.stringify([$('ttitel').value, $('tbeschreibung').value, $('tfaellig').value, $('twichtig').value,
-  materialListe(), bearbeitet.breite, bearbeitet.laenge, bearbeitet.bild && (bearbeitet.bild.pfad || bearbeitet.bild)]);
+  materialListe(), bearbeitet.breite, bearbeitet.laenge, bearbeitet.planX, bearbeitet.planY, bearbeitet.bild && (bearbeitet.bild.pfad || bearbeitet.bild)]);
 
 function vorschauWeg() {
   if (vorschauUrl) URL.revokeObjectURL(vorschauUrl);
@@ -630,10 +644,10 @@ $('todo').addEventListener('submit', async e => {
   if (speichert || bildArbeit || !titel) return;
   const mein = stand;
   const neu = {
-    id: b.id, grundstueck_id: gewaehlt, titel, beschreibung: $('tbeschreibung').value.trim() || null,
+    id: b.id, grundstueck_id: gewaehlt, stockwerk_id: b.stockwerk, titel, beschreibung: $('tbeschreibung').value.trim() || null,
     bildpfad: b.bild === 'weg' ? null : b.bild ? b.bild.pfad : b.bildpfad,
     faellig_am: $('tfaellig').value || null, wichtigkeit: $('twichtig').value, material: materialListe(),
-    breite: b.breite, laenge: b.laenge,
+    breite: b.breite, laenge: b.laenge, plan_x: b.planX, plan_y: b.planY,
   };
   speichert = true;
   $('tfehler').textContent = '';
@@ -688,6 +702,11 @@ $('terledigt').addEventListener('click', async () => {
 // ---------- Liste und Archiv ----------
 
 const grundstueckName = id => (grundstuecke.find(g => g.id === id) || {}).name || '';
+// "Wiese" oder, für ein To-do im Grundriss, "Wiese · Scheune, Erdgeschoss".
+function ortName(t) {
+  const s = t.stockwerk_id && stockwerke.find(x => x.id === t.stockwerk_id), g = s && gebaeude.find(x => x.id === s.gebaeude_id);
+  return grundstueckName(t.grundstueck_id) + (s ? ` · ${g ? g.name + ', ' : ''}${s.name}` : '');
+}
 const datum = text => new Date(text.length === 10 ? text + 'T00:00' : text).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }); // "2027-01-31" (Ortszeit) und ISO-Zeiten
 
 function listeOeffnen() {
@@ -734,9 +753,9 @@ function listeZeigen() {
   $('lstatus').textContent = liste.length ? `${liste.length} To-do${liste.length === 1 ? '' : 's'}`
     : alle.length ? 'Nichts gefunden.' : offen ? 'Keine offenen To-dos.' : 'Das Archiv ist leer.';
   $('lzeilen').replaceChildren(...(offen ? offeneSortieren(liste) : archivSortieren(liste)).map(t => offen
-    ? listenZeile(t, [grundstueckName(t.grundstueck_id), t.faellig_am && `fällig ${datum(t.faellig_am)}${t.faellig_am < heute ? ' (überfällig)' : ''}`].filter(Boolean).join(' · '),
+    ? listenZeile(t, [ortName(t), t.faellig_am && `fällig ${datum(t.faellig_am)}${t.faellig_am < heute ? ' (überfällig)' : ''}`].filter(Boolean).join(' · '),
       () => springen(t), '✓', 'Als erledigt abhaken', () => erledigtSetzen(t, true))
-    : listenZeile(t, `${grundstueckName(t.grundstueck_id)} · erledigt am ${datum(t.erledigt_am)}`,
+    : listenZeile(t, `${ortName(t)} · erledigt am ${datum(t.erledigt_am)}`,
       null, 'Zurückholen', 'Aus dem Archiv zurückholen', () => erledigtSetzen(t, false))));
 }
 
@@ -757,7 +776,11 @@ function springen(t) {
   if (speichert) return;
   listeSchliessen();
   auswaehlen(t.grundstueck_id);
-  karteAufPunkt(t.breite, t.laenge);
+  const s = t.stockwerk_id && stockwerke.find(x => x.id === t.stockwerk_id);
+  if (!s) return karteAufPunkt(t.breite, t.laenge);
+  gebaeudeWaehlen(s.gebaeude_id); // To-do im Grundriss: Gebäude, Stockwerke und Grundriss öffnen
+  stockwerkeOeffnen();
+  grundrissStarten(s);
 }
 
 // abhaken = true: aus der offenen Liste ins Archiv; false: zurück in die offene Liste.

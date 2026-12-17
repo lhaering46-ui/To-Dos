@@ -147,12 +147,13 @@ async function stockwerkLoeschen(id) {
   bilderWeg(pfade);
 }
 
-const TODO_SPALTEN = 'id, grundstueck_id, titel, beschreibung, bildpfad, faellig_am, wichtigkeit, material, breite, laenge';
+// Karte: stockwerk_id, plan_x und plan_y sind null und breite/laenge gesetzt. Im Grundriss umgekehrt (die Datenbank erzwingt das).
+const TODO_SPALTEN = 'id, grundstueck_id, stockwerk_id, titel, beschreibung, bildpfad, faellig_am, wichtigkeit, material, breite, laenge, plan_x, plan_y';
 
-// Offene To-dos auf der Karte (ohne Stockwerk), älteste zuerst.
+// Alle offenen To-dos (Karte und Grundrisse), älteste zuerst.
 function todosLaden() {
   return datenAnfrage('Die To-dos konnten nicht geladen werden.', () =>
-    db.from('todos').select(TODO_SPALTEN).is('erledigt_am', null).is('stockwerk_id', null).order('erstellt_am'));
+    db.from('todos').select(TODO_SPALTEN).is('erledigt_am', null).order('erstellt_am'));
 }
 
 // Anlegen und Ändern in einem, die id kommt aus der App (wie bei Grundstücken). t hat genau die Felder aus TODO_SPALTEN.
@@ -165,10 +166,10 @@ function todoErledigtSetzen(id, wann) {
   return datenAnfrage('Das To-do konnte nicht geändert werden.', () => db.from('todos').update({ erledigt_am: wann }).eq('id', id));
 }
 
-// Erledigte To-dos auf der Karte mit erledigt_am. shortcut: To-dos im Grundriss (stockwerk_id) kommen mit S7 dazu.
+// Alle erledigten To-dos (Karte und Grundrisse) mit erledigt_am.
 function archivLaden() {
   return datenAnfrage('Das Archiv konnte nicht geladen werden.', () =>
-    db.from('todos').select(TODO_SPALTEN + ', erledigt_am').not('erledigt_am', 'is', null).is('stockwerk_id', null).order('erledigt_am', { ascending: false }));
+    db.from('todos').select(TODO_SPALTEN + ', erledigt_am').not('erledigt_am', 'is', null).order('erledigt_am', { ascending: false }));
 }
 
 async function todoLoeschen(id, bildpfad) {

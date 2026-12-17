@@ -139,6 +139,7 @@ header h1 { color: var(--gruen); }
 
 /* To-do-Formular: ganzer Bildschirm über Karte und Leiste (Leaflet liegt bis z-index 1000) */
 #todo, #liste, #stockwerke { position: fixed; inset: 0; z-index: 2000; overflow: auto; background: var(--gruen-hell); padding: 1rem; }
+#todo { z-index: 2200; } /* über dem Grundriss-Editor (2100): To-dos im Plan öffnen das Formular darüber */
 #tfelder, #lfelder, #sfelder { min-width: 0; max-width: 36rem; margin: 0 auto; padding: 1rem 1.25rem 1.25rem; background: #fff; border: 1px solid var(--rand); border-radius: 12px; }
 #tfelder h2, #lfelder h2, #sfelder h2 { margin: 0; font-size: 1.35rem; color: var(--gruen); }
 #lreiter button { flex: 1; }

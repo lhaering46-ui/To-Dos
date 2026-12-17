@@ -45,17 +45,69 @@ function planWaendeLesen(plan) {
   const aus = [];
   for (const w of liste) {
     if (!Array.isArray(w) || w.length < 4 || !w.slice(0, 4).every(z => typeof z === 'number' && Number.isFinite(z))) continue;
-    const r = w.slice(0, 4).map(cmRunden);
-    if (wandLaenge(r) >= 0.01) aus.push(r);
+    let wand = w.slice(0, 4).map(cmRunden);
+    if (wandLaenge(wand) < 0.01) continue;
+    for (const o of Array.isArray(w[4]) ? w[4] : []) { // kaputte oder sich überschneidende Türen/Fenster fallen weg
+      const neu = Array.isArray(o) && Object.hasOwn(OEFF_BREITE, o[0]) && oeffnungSetzen([wand], 0, o[0], cmRunden(o[1]), cmRunden(o[2]));
+      if (neu) wand = neu[0];
+    }
+    aus.push(wand);
   }
   return aus;
 }
 
-// Kopie des Plans mit ersetztem "waende"; alle anderen Schlüssel (später Türen, Fenster ...) bleiben erhalten.
+// Kopie des Plans mit ersetztem "waende"; alle anderen Schlüssel bleiben erhalten.
 function planMitWaenden(plan, waende) {
   const basis = plan && typeof plan === 'object' && !Array.isArray(plan) ? plan : {};
-  return { ...basis, waende: waende.map(w => w.map(cmRunden)) };
+  return { ...basis, waende: waende.map(w => mitOeffnungen(w.slice(0, 4).map(cmRunden), wandOeffnungen(w).map(o => [o[0], cmRunden(o[1]), cmRunden(o[2])]))) };
 }
+
+// ---------- Türen und Fenster (S7) ----------
+// Sie hängen an der Wand als fünftes Element: [x1, y1, x2, y2, [[art, pos, breite], …]].
+// art = 'tuer' | 'fenster', pos = Mitte in Metern ab dem Wandanfang, breite in Metern.
+// So wandern sie beim Ändern, Löschen und Rückgängig mit der Wand, ohne dass etwas neu nummeriert wird.
+// Ein Plan ohne Türen und Fenster hat weiter nur 4 Zahlen je Wand.
+const OEFF_BREITE = { tuer: 0.9, fenster: 1.2 }; // Standardbreite in Metern
+const OEFF_MIN = 0.1, OEFF_TOL = 0.005;
+const wandOeffnungen = w => (Array.isArray(w[4]) ? w[4] : []);
+const mitOeffnungen = (w, liste) => (liste.length ? [w[0], w[1], w[2], w[3], liste] : w.slice(0, 4));
+
+// Passt eine Öffnung (Mitte pos, Breite) in die Wand und überschneidet keine andere (außer Nummer `ignoriere`)?
+function oeffnungPasst(w, pos, breite, ignoriere = -1) {
+  if (!(breite >= OEFF_MIN) || pos - breite / 2 < -OEFF_TOL || pos + breite / 2 > wandLaenge(w) + OEFF_TOL) return false;
+  return !wandOeffnungen(w).some((o, i) => i !== ignoriere && Math.abs(o[1] - pos) < (o[2] + breite) / 2 - OEFF_TOL);
+}
+
+// Wie weit vom Wandanfang (Meter) liegt der Fußpunkt des Punkts auf der Wand?
+const wandPosition = (w, p) => ((p[0] - w[0]) * (w[2] - w[0]) + (p[1] - w[1]) * (w[3] - w[1])) / wandLaenge(w);
+
+// Neue Wandliste mit einer Tür/einem Fenster an Position pos der Wand wi; null, wenn es nicht passt (Wand zu kurz oder belegt).
+// pos wird, wenn nötig, in die Wand geschoben.
+function oeffnungSetzen(waende, wi, art, pos, breite = OEFF_BREITE[art]) {
+  const w = waende[wi];
+  if (!w || !Object.hasOwn(OEFF_BREITE, art) || !Number.isFinite(pos) || !(breite >= OEFF_MIN)) return null;
+  const p = cmRunden(Math.max(breite / 2, Math.min(wandLaenge(w) - breite / 2, pos)));
+  if (!oeffnungPasst(w, p, breite)) return null;
+  return waende.map((x, i) => (i === wi ? mitOeffnungen(x, [...wandOeffnungen(x), [art, p, breite]]) : x));
+}
+
+// Breite der Öffnung oi in Wand wi ändern (die Mitte bleibt, wenn möglich); null, wenn sie dann nicht passt.
+function oeffnungBreite(waende, wi, oi, breite) {
+  const w = waende[wi], o = w && wandOeffnungen(w)[oi];
+  if (!o || !(breite >= OEFF_MIN)) return null;
+  const b = cmRunden(breite), p = cmRunden(Math.max(b / 2, Math.min(wandLaenge(w) - b / 2, o[1])));
+  if (!oeffnungPasst(w, p, b, oi)) return null;
+  return waende.map((x, i) => (i === wi ? mitOeffnungen(x, wandOeffnungen(x).map((q, j) => (j === oi ? [q[0], p, b] : q))) : x));
+}
+
+function oeffnungLoeschen(waende, wi, oi) {
+  const w = waende[wi];
+  if (!w || !wandOeffnungen(w)[oi]) return null;
+  return waende.map((x, i) => (i === wi ? mitOeffnungen(x, wandOeffnungen(x).filter((_, j) => j !== oi)) : x));
+}
+
+// Nummer der Öffnung der Wand, über der der Punkt (Meter) liegt, sonst -1.
+const oeffnungAn = (w, punkt) => { const t = wandPosition(w, punkt); return wandOeffnungen(w).findIndex(o => Math.abs(t - o[1]) <= o[2] / 2); };
 
 // Alle Endpunkte (außer `ignoriere`) als [x, y].
 function wandEndpunkte(waende, ignoriere = null) {
@@ -113,7 +165,7 @@ function laengeAendern(waende, index, laenge) {
   return endpunkteBewegen(waende, [w[2], w[3]], neu);
 }
 
-// Alle Endpunkte, die auf `alt` liegen, nach `neu` verschieben. null, wenn dadurch eine Wand Länge 0 bekäme.
+// Alle Endpunkte, die auf `alt` liegen, nach `neu` verschieben. null, wenn dadurch eine Wand Länge 0 bekäme oder eine Tür/ein Fenster nicht mehr passt.
 function endpunkteBewegen(waende, alt, neu) {
   const aus = waende.map(w => {
     const r = w.slice();
@@ -121,7 +173,7 @@ function endpunkteBewegen(waende, alt, neu) {
     if (gleicherPunkt([r[2], r[3]], alt)) { r[2] = neu[0]; r[3] = neu[1]; }
     return r;
   });
-  return aus.some(w => wandLaenge(w) < 0.01) ? null : aus;
+  return aus.some(w => wandLaenge(w) < 0.01 || wandOeffnungen(w).some((o, i) => !oeffnungPasst(w, o[1], o[2], i))) ? null : aus; // null auch, wenn eine Tür/ein Fenster nicht mehr passt
 }
 
 // Abstand eines Punkts von einer Strecke.
@@ -179,4 +231,4 @@ function verlaufWiederholen(v, aktuell) { if (!v.vor.length) return null; v.ruec
 
 
 if (typeof module !== 'undefined') module.exports = { todosFiltern, offeneSortieren, archivSortieren,
-  cmRunden, wandLaenge, gleicherPunkt, laengeText, laengeLesen, planWaendeLesen, planMitWaenden, wandEndpunkte, punktEinrasten, richtungEinrasten, endpunktEinrasten, laengeAendern, endpunkteBewegen, punktStreckeAbstand, wandAnPunkt, lesbarerWinkel, meterZuPixel, pixelZuMeter, ansichtEinpassen, ansichtZoomen, verlaufNeu, verlaufMerken, verlaufRueckgaengig, verlaufWiederholen };
+  cmRunden, wandLaenge, gleicherPunkt, laengeText, laengeLesen, planWaendeLesen, planMitWaenden, wandEndpunkte, punktEinrasten, richtungEinrasten, endpunktEinrasten, laengeAendern, endpunkteBewegen, OEFF_BREITE, wandOeffnungen, oeffnungPasst, wandPosition, oeffnungSetzen, oeffnungBreite, oeffnungLoeschen, oeffnungAn, punktStreckeAbstand, wandAnPunkt, lesbarerWinkel, meterZuPixel, pixelZuMeter, ansichtEinpassen, ansichtZoomen, verlaufNeu, verlaufMerken, verlaufRueckgaengig, verlaufWiederholen };
