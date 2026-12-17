@@ -38,7 +38,22 @@ async function anmelden(email, passwort) {
 
 // Nur dieses Gerät; die Sitzung wird vor der Anfrage lokal gelöscht, es geht also auch ohne Netz.
 async function abmelden() {
+  zwischenLoeschen();
   if (db) await db.auth.signOut({ scope: 'local' });
+}
+
+// Zwischenspeicher für "Ansehen ohne Internet": der zuletzt geladene Stand eines Kontos (Startbereich, Grundstücke, offene To-dos,
+// Gebäude, Stockwerke mit Plänen) im Speicher des Browsers. Ohne Bilder und ohne Archiv. Beim Abmelden wird er gelöscht.
+const ZWISCHENNAME = 'todos-zwischenspeicher';
+function zwischenSpeichern(konto, daten) {
+  try { localStorage.setItem(ZWISCHENNAME, JSON.stringify({ konto, zeit: Date.now(), daten })); } catch { /* voll oder gesperrt: dann eben ohne */ }
+}
+// {zeit, daten} oder null, wenn nichts da ist oder der Speicher zu einem anderen Konto gehört.
+function zwischenLesen(konto) {
+  try { const z = JSON.parse(localStorage.getItem(ZWISCHENNAME)); return z && z.konto === konto && Array.isArray(z.daten) && z.daten[0] ? z : null; } catch { return null; }
+}
+function zwischenLoeschen() {
+  try { localStorage.removeItem(ZWISCHENNAME); } catch { /* egal */ }
 }
 
 // Gespeicherte Sitzung ohne Netz lesen. supabase-js behält sie auch dann, wenn die Erneuerung nur am Netz scheitert.
@@ -62,7 +77,7 @@ async function datenAnfrage(fehler, anfrage) {
   try { r = await anfrage(); } catch (e) { r = { error: e, status: 0 }; }
   if (!r.error) return r.data;
   const status = r.status || r.error.status; // Datenbank: r.status, Bildspeicher: error.status
-  if (!status || status >= 500) throw new Error(verbindungsText());
+  if (!status || status >= 500) throw Object.assign(new Error(verbindungsText()), { verbindung: true }); // verbindung: dann zeigt die App den Zwischenspeicher
   if (status === 401) throw new Error('Die Anmeldung ist abgelaufen. Bitte melde dich ab und wieder an.');
   throw new Error(`${fehler} Bitte versuche es noch einmal.`);
 }

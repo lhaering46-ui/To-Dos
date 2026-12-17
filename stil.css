@@ -192,6 +192,14 @@ textarea { resize: vertical; }
 /* Speichern & Co. bleiben am unteren Rand, auch wenn das Formular länger als der Bildschirm ist */
 #tfelder > .knoepfe:last-child { position: sticky; bottom: -1.25rem; margin: 1rem -1.25rem -1.25rem; padding: .75rem 1.25rem; background: #fff; border-top: 1px solid var(--rand); border-radius: 0 0 12px 12px; }
 
+/* Ohne Internet (S8): nur ansehen, alles, was ändert, verschwindet */
+body.offline .nurOnline { display: none !important; }
+header { flex-wrap: wrap; }
+#offline { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin: 0; padding: .4rem .75rem; font-size: .95rem; line-height: 1.3; background: #fff4e0; border: 1px solid var(--orange); border-radius: 8px; }
+#offline button { min-height: 40px; padding-block: .25rem; }
+
+#tfelder > .knoepfe:last-child button { padding-inline: .75rem; }
+
 /* Handy quer: weniger Platz verschenken */
 @media (max-height: 480px) {
   #anmeldung { padding: .75rem 1rem; }
@@ -214,5 +222,9 @@ textarea { resize: vertical; }
   #einrichten label { display: block; margin: 0 0 .25rem; }
   #umkreis { width: 100%; }
   #zeichnen button, #gebform button { flex: 1 1 100%; }
+  #tfelder > .knoepfe:last-child { gap: .4rem; padding-block: .4rem; } /* die Knöpfe unter dem Formular in einer Reihe */
+  #tfelder > .knoepfe:last-child button { padding-inline: .5rem; }
+  #offline { flex-wrap: nowrap; padding: .2rem .5rem; font-size: .85rem; }
+  #offline button { flex: none; min-height: 32px; }
   #speicherfehler, #gfehler, #zfehler, #zhinweis, #gebfehler, #gebffehler, #gebfhinweis, #ladetext { font-size: .9rem; line-height: 1.3; }
 }

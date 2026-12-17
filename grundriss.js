@@ -126,6 +126,7 @@
       gesperrt: false, laengeFeld: null, groesse: [0, 0],
     };
     E.titel.textContent = String(opts.titel == null ? '' : opts.titel);
+    E.nurlesen.textContent = opts.nurlesenText || 'Zeichnen geht am PC.';
     E.fehler.textContent = ''; E.laengenfehler.textContent = ''; E.laenge.removeAttribute('aria-invalid');
     E.wurzel.hidden = false;
     E.wurzel.removeAttribute('aria-busy');

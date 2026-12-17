@@ -24,6 +24,7 @@ let gewGeb = null;      // id des ausgewählten Gebäudes
 let gebForm = null;     // beim Setzen/Ändern eines Gebäudes: {id, neu, breite, laenge} (breite null = Stelle noch nicht angetippt)
 let umbenennen = null;  // id des Stockwerks, dessen Name gerade in der Zeile bearbeitet wird
 let neuId = null;       // id des Stockwerks, das gerade angelegt wird (bleibt nach einem Fehler gleich)
+let nurAnsicht = false; // ohne Internet: der Zwischenspeicher wird gezeigt, nichts darf sich ändern
 
 // Ansicht umschalten. Beide Ansichten sind anfangs versteckt, daher blitzt nichts auf.
 beiSitzungsaenderung(sitzung => {
@@ -32,7 +33,9 @@ beiSitzungsaenderung(sitzung => {
   if (sitzung) $('passwort').value = '';
   const neu = sitzung ? sitzung.user.id : null;
   if (neu === konto) return;
+  if (!neu) zwischenLoeschen();
   konto = neu; stand++; bereich = mitte = gewaehlt = zeichnung = bearbeitet = null; grundstuecke = []; todos = []; archiv = null; speichert = false;
+  nurAnsicht = false; $('offline').hidden = true; document.body.classList.remove('offline');
   gebaeude = []; stockwerke = []; gewGeb = gebForm = umbenennen = neuId = null;
   $('liste').hidden = $('stockwerke').hidden = true;
   grundrissSchliessen(); // ohne Rückfrage
@@ -65,17 +68,32 @@ async function bereichLaden() {
   leisteZeigen('laden');
   $('ladetext').textContent = 'Startbereich wird geladen …';
   $('nochmal').hidden = true;
-  let geladen, fehler;
-  try { geladen = await Promise.all([startbereichLaden(), grundstueckeLaden(), todosLaden(), gebaeudeLaden(), stockwerkeLaden()]); } catch (x) { fehler = x.message; }
+  let geladen, fehler, alt = zwischenLesen(konto);
+  if (!navigator.onLine && alt) geladen = alt.daten; // ohne Netz gar nicht erst anfragen (die Erneuerung der Anmeldung dauert dort lange)
+  else try { geladen = await Promise.all([startbereichLaden(), grundstueckeLaden(), todosLaden(), gebaeudeLaden(), stockwerkeLaden()]); }
+  catch (x) { if (x.verbindung && alt) geladen = alt.daten; else fehler = x.message; }
   if (mein !== stand) return;
   if (fehler) { // Fehler ist nicht "noch kein Startbereich": nichts einrichten, sonst würde man ihn überschreiben
     $('ladetext').textContent = fehler;
     $('nochmal').hidden = false;
     return;
   }
+  nurAnsicht = !!alt && geladen === alt.daten;
+  document.body.classList.toggle('offline', nurAnsicht);
+  $('offline').hidden = !nurAnsicht;
+  if (nurAnsicht) $('offlinetext').textContent = `Keine Verbindung: Du siehst den Stand vom ${new Date(alt.zeit).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} Uhr. Ändern geht erst wieder mit Verbindung.`;
   [bereich, grundstuecke, todos, gebaeude, stockwerke] = geladen;
+  if (!nurAnsicht) zwischenSpeichern(konto, geladen);
   if (bereich) ansehen(); else einrichten();
 }
+
+// Der Zwischenspeicher soll auch spätere Änderungen enthalten: beim Verlassen der Seite den aktuellen Stand sichern.
+function zwischenSichern() {
+  if (konto && bereich && !nurAnsicht) zwischenSpeichern(konto, [bereich, grundstuecke, todos, gebaeude, stockwerke]);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') zwischenSichern(); });
+addEventListener('pagehide', zwischenSichern);
+$('neuverbinden').addEventListener('click', bereichLaden);
 
 // Übersicht: Startbereich und alle Grundstücke, antippbar.
 function ansehen() {
@@ -376,10 +394,10 @@ function stockwerkeZeigen() {
       const k = document.createElement('div');
       k.className = 'knoepfe';
       k.append(sKnopf('Grundriss', `Grundriss von ${s.name}`, '', () => grundrissStarten(s)),
-        sKnopf('↑', 'Nach oben', 'zweit', () => stockwerkTauschen(s, 1), i === 0),
-        sKnopf('↓', 'Nach unten', 'zweit', () => stockwerkTauschen(s, -1), i === liste.length - 1),
-        sKnopf('Umbenennen', `${s.name} umbenennen`, 'zweit', () => { if (!speichert) { umbenennen = s.id; stockwerkeZeigen(); } }),
-        sKnopf('Löschen', `${s.name} löschen`, 'gefahr', () => stockwerkLoeschenFragen(s)));
+        sKnopf('↑', 'Nach oben', 'zweit nurOnline', () => stockwerkTauschen(s, 1), i === 0),
+        sKnopf('↓', 'Nach unten', 'zweit nurOnline', () => stockwerkTauschen(s, -1), i === liste.length - 1),
+        sKnopf('Umbenennen', `${s.name} umbenennen`, 'zweit nurOnline', () => { if (!speichert) { umbenennen = s.id; stockwerkeZeigen(); } }),
+        sKnopf('Löschen', `${s.name} löschen`, 'gefahr nurOnline', () => stockwerkLoeschenFragen(s)));
       li.append(name, k);
     }
     return li;
@@ -471,9 +489,10 @@ function grundrissStarten(s) {
     grundrissOeffnen({
       titel: `${g.name} · ${s.name}`,
       plan: structuredClone(s.plan),
-      bearbeitbar: matchMedia('(pointer: fine)').matches, // Zeichnen nur am PC, am Handy nur ansehen (To-dos setzen geht überall)
+      bearbeitbar: matchMedia('(pointer: fine)').matches && !nurAnsicht, // Zeichnen nur am PC, am Handy nur ansehen (To-dos setzen geht überall)
+      nurlesenText: nurAnsicht ? 'Ohne Internet nur ansehen.' : undefined,
       todos: planTodos(s.id),
-      beiTodoNeu: (x, y) => formOeffnen(null, null, { stockwerk: s.id, x, y }),
+      beiTodoNeu: nurAnsicht ? undefined : (x, y) => formOeffnen(null, null, { stockwerk: s.id, x, y }),
       beiTodoTippen: id => formOeffnen(id),
       pausiert: () => !$('todo').hidden,
       speichern: async plan => {
@@ -524,6 +543,8 @@ function formOeffnen(id, stelle, plan) {
   $('tfehler').textContent = '';
   $('tloeschen').hidden = $('terledigt').hidden = !t;
   $('tstelle').hidden = !!bearbeitet.stockwerk; // im Grundriss: löschen und neu setzen
+  $('tabbrechen').textContent = nurAnsicht ? 'Schließen' : 'Abbrechen';
+  for (const e of $('tfelder').querySelectorAll('input, textarea, select')) e.disabled = nurAnsicht; // ohne Internet nur lesen (die Knöpfe bleiben, der Schließen-Knopf auch)
   bildZeigen();
   formZeigen();
   bearbeitet.start = formStand();
@@ -554,7 +575,7 @@ function materialZeile(text = '', erledigt = false) {
   const li = document.createElement('li');
   const haken = Object.assign(document.createElement('input'), { type: 'checkbox', checked: erledigt });
   const feld = Object.assign(document.createElement('input'), { type: 'text', value: text, maxLength: 100, autocomplete: 'off' });
-  const weg = Object.assign(document.createElement('button'), { type: 'button', className: 'zweit', textContent: '✕' });
+  const weg = Object.assign(document.createElement('button'), { type: 'button', className: 'zweit nurOnline', textContent: '✕' });
   haken.setAttribute('aria-label', 'Abgehakt');
   feld.setAttribute('aria-label', 'Material');
   weg.setAttribute('aria-label', 'Material entfernen');
@@ -735,7 +756,7 @@ function listenZeile(t, info, beiTippen, knopfText, knopfLabel, beiKnopf) {
   titel.textContent = t.titel;
   zusatz.textContent = info;
   text.append(punkt, titel, zusatz);
-  const knopf = Object.assign(document.createElement('button'), { type: 'button', className: 'zweit', textContent: knopfText, disabled: speichert });
+  const knopf = Object.assign(document.createElement('button'), { type: 'button', className: 'zweit nurOnline', textContent: knopfText, disabled: speichert });
   knopf.setAttribute('aria-label', knopfLabel);
   knopf.addEventListener('click', beiKnopf);
   li.append(text, knopf);
