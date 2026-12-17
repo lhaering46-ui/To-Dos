@@ -44,6 +44,19 @@
   const geaendert = () => JSON.stringify(z.waende) !== z.gespeichert;
 
   // ---------- Aufbau (einmal) ----------
+  // S10: Werkzeugknopf als Symbol. Der Name bleibt als verstecktes Textstück, als aria-label und als Hinweis (CSS zeigt ihn sofort beim Drüberfahren und bei Tab).
+  // Ohne die Klasse gr-sym zeigt der Knopf wieder seinen Text (To-do setzen am Handy).
+  function symbol(k, pfade) {
+    const name = k.textContent;
+    k.textContent = '';
+    const bild = svg('svg', { class: 'gr-bild', viewBox: '0 0 24 24', width: 24, height: 24, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, k);
+    for (const [tag, a] of pfade) svg(tag, a, bild);
+    dom('span', { class: 'gr-name' }, k, name);
+    k.classList.add('gr-sym');
+    namenSetzen(k, name);
+  }
+  function namenSetzen(k, name) { k.querySelector('.gr-name').textContent = name; k.setAttribute('aria-label', name); k.dataset.hinweis = name; }
+
   function bauen() {
     const w = E.wurzel = dom('div', { id: 'grundriss', class: 'gr', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'gr-titel', hidden: '' }, document.body);
     const kopf = dom('div', { class: 'gr-kopf' }, w);
@@ -69,6 +82,15 @@
     E.laengeLabel = dom('label', { for: 'gr-laenge' }, lg, 'Länge in Metern');
     E.laenge = dom('input', { id: 'gr-laenge', type: 'text', inputmode: 'decimal', autocomplete: 'off', 'aria-describedby': 'gr-laengenfehler' }, lg);
     E.nurlesen = dom('p', { class: 'gr-nurlesen' }, leiste, 'Zeichnen geht am PC.');
+    symbol(E.wand, [['line', { x1: 5, y1: 19, x2: 19, y2: 5 }], ['circle', { cx: 5, cy: 19, r: 2.5, fill: 'currentColor' }], ['circle', { cx: 19, cy: 5, r: 2.5, fill: 'currentColor' }]]);
+    symbol(E.wahl, [['path', { d: 'M6 3L6 19L10.5 15L13.5 21L16 20L13 14L19 14Z', fill: 'currentColor' }]]);
+    symbol(E.tuer, [['path', { d: 'M3 20H21' }], ['path', { d: 'M6 20V6' }], ['path', { d: 'M6 6A14 14 0 0 1 20 20', 'stroke-width': 1.5 }]]);
+    symbol(E.fenster, [['path', { d: 'M3 12H7M17 12H21', 'stroke-width': 4, 'stroke-linecap': 'butt' }], ['path', { class: 'gr-blau', d: 'M7 12H17', 'stroke-width': 2.5, 'stroke-linecap': 'butt' }]]);
+    symbol(E.todoKnopf, [['circle', { cx: 12, cy: 12, r: 6.5, fill: '#1565c0', stroke: '#fff', 'stroke-width': 2 }]]);
+    symbol(E.fertig, [['path', { d: 'M5 13L10 18L19 7' }]]);
+    symbol(E.rueck, [['path', { d: 'M9 5L4 10L9 15' }], ['path', { d: 'M4 10H15A5 5 0 0 1 15 20H10' }]]);
+    symbol(E.vor, [['path', { d: 'M15 5L20 10L15 15' }], ['path', { d: 'M20 10H9A5 5 0 0 0 9 20H14' }]]);
+    symbol(E.loeschen, [['path', { d: 'M4 7H20' }], ['path', { d: 'M9 7V4H15V7' }], ['path', { d: 'M6 7L7 20H17L18 7' }], ['path', { d: 'M10 11V16M14 11V16' }]]);
 
     E.flaeche = dom('div', { class: 'gr-flaeche' }, mitte);
     E.svg = svg('svg', { class: 'gr-svg', role: 'img', 'aria-label': 'Grundriss, Zeichenfläche' }, E.flaeche);
@@ -621,7 +643,8 @@
     E.vor.disabled = sperr || !z.verlauf.vor.length;
     const oel = sel && z.oeff >= 0 ? wandOeffnungen(sel)[z.oeff] : null; // gewählte Tür/gewähltes Fenster
     E.loeschen.disabled = sperr || !sel;
-    E.loeschen.textContent = oel ? (oel[0] === 'tuer' ? 'Tür löschen' : 'Fenster löschen') : 'Wand löschen';
+    namenSetzen(E.loeschen, oel ? (oel[0] === 'tuer' ? 'Tür löschen' : 'Fenster löschen') : 'Wand löschen');
+    E.todoKnopf.classList.toggle('gr-sym', bearb); // Symbol am PC, am Handy (nur Ansehen) der Text
     E.laengeLabel.textContent = oel ? 'Breite in Metern' : 'Länge in Metern';
     E.speichern.disabled = sperr || !geaendert();
     E.speichern.textContent = sperr ? 'Speichert …' : 'Speichern';

@@ -417,23 +417,33 @@ function stockwerkeZeigen() {
       f.append(feld, ok, sKnopf('Abbrechen', 'Umbenennen abbrechen', 'zweit', () => { if (!speichert) { umbenennen = null; stockwerkeZeigen(); } }));
       li.append(f);
       setTimeout(() => feld.focus(), 0);
-    } else {
-      const name = document.createElement('div');
-      name.className = 'sname';
-      name.textContent = s.name;
-      const k = document.createElement('div');
-      k.className = 'knoepfe';
-      k.append(sKnopf('Grundriss', `Grundriss von ${s.name}`, '', () => grundrissStarten(s)),
-        sKnopf('↑', 'Nach oben', 'zweit nurOnline', () => stockwerkTauschen(s, 1), i === 0),
-        sKnopf('↓', 'Nach unten', 'zweit nurOnline', () => stockwerkTauschen(s, -1), i === liste.length - 1),
-        sKnopf('Umbenennen', `${s.name} umbenennen`, 'zweit nurOnline', () => { if (!speichert) { umbenennen = s.id; stockwerkeZeigen(); } }),
+    } else { // S10: der Name öffnet den Grundriss, ↑ ↓ Umbenennen Löschen stehen im ⋯-Menü der Zeile (ohne Internet fällt das ⋯ weg)
+      li.className = 'zeile';
+      const menuId = `menu-s-${s.id}`;
+      const mehr = Object.assign(document.createElement('button'), { type: 'button', className: 'zweit mehr nurOnline', textContent: '⋯' });
+      mehr.setAttribute('aria-label', `Mehr zu ${s.name}`);
+      mehr.setAttribute('popovertarget', menuId);
+      const menue = Object.assign(document.createElement('div'), { id: menuId, className: 'menue' });
+      menue.setAttribute('popover', '');
+      menue.append(sKnopf('Nach oben', `${s.name} nach oben`, 'nurOnline', () => stockwerkTauschen(s, 1), i === 0),
+        sKnopf('Nach unten', `${s.name} nach unten`, 'nurOnline', () => stockwerkTauschen(s, -1), i === liste.length - 1),
+        sKnopf('Umbenennen', `${s.name} umbenennen`, 'nurOnline', () => { if (!speichert) { umbenennen = s.id; stockwerkeZeigen(); } }),
         sKnopf('Löschen', `${s.name} löschen`, 'gefahr nurOnline', () => stockwerkLoeschenFragen(s)));
-      li.append(name, k);
+      li.append(sKnopf(s.name, `Grundriss von ${s.name}`, 'sname', () => grundrissStarten(s)), mehr, menue);
     }
     return li;
   }));
+  // Ohne Stockwerke: großer Knopf "<Name> anlegen" (Vorschlag Erdgeschoss), darunter klein das Feld für einen anderen Namen
+  $('sneu').classList.toggle('leer', !liste.length);
+  $('sneulabel').textContent = liste.length ? 'Neues Stockwerk' : 'Oder anderer Name (z. B. nur Keller)';
+  sneuBeschriften();
   stockwerkeSperren();
 }
+
+function sneuBeschriften() {
+  $('shinzu').textContent = $('sneu').classList.contains('leer') ? `${$('sname').value.trim() || 'Stockwerk'} anlegen` : 'Stockwerk hinzufügen';
+}
+$('sname').addEventListener('input', sneuBeschriften);
 
 // Nur die Felder, die die Datenbank für Name und Reihenfolge braucht; der Plan wird nie mitgeschickt.
 const stockwerkFelder = (s, aenderung) => ({ id: s.id, grundstueck_id: s.grundstueck_id, gebaeude_id: s.gebaeude_id, name: s.name, reihenfolge: s.reihenfolge, ...aenderung });
@@ -507,6 +517,8 @@ $('sneu').addEventListener('submit', async e => {
   neuId = null;
   $('sname').value = stockwerkVorschlag(stockwerkeVon(g.id));
   stockwerkeZeigen();
+  const s = stockwerke.find(x => x.id === neu.id);
+  if (s) grundrissStarten(s); // das neue Stockwerk geht gleich im Grundriss auf
 });
 
 // ---------- Grundriss ----------

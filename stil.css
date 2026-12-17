@@ -124,10 +124,10 @@ header h1 { color: var(--gruen); }
 /* Das Menü ist ein Popover (liegt über allem). Die Stelle setzt app.js, UA-Standard wäre die Bildschirmmitte. */
 .menue { margin: 0; inset: auto; padding: .25rem; min-width: 13rem; max-width: calc(100vw - 1rem); border: 1px solid var(--rand); border-radius: 12px; background: #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
 .menue:popover-open { display: flex; flex-direction: column; }
-#leiste .menue button { min-height: 44px; width: 100%; padding: .4rem .9rem; text-align: left; font-size: 1rem; font-weight: 500; color: var(--text); background: #fff; border: 0; border-radius: 8px; }
-#leiste .menue button:hover:not(:disabled) { color: var(--text); background: var(--gruen-hell); }
-#leiste .menue button.gefahr { color: var(--rot); }
-#leiste .menue button.gefahr:hover:not(:disabled) { color: var(--rot); background: var(--rot-hell); }
+.menue button { min-height: 44px; width: 100%; padding: .4rem .9rem; text-align: left; font-size: 1rem; font-weight: 500; color: var(--text); background: #fff; border: 0; border-radius: 8px; }
+.menue button:hover:not(:disabled) { color: var(--text); background: var(--gruen-hell); }
+.menue button.gefahr { color: var(--rot); }
+.menue button.gefahr:hover:not(:disabled) { color: var(--rot); background: var(--rot-hell); }
 
 /* Grundstücke und Zeichnung auf der Karte; die Elemente selbst sind die Tippfläche, der sichtbare Punkt kommt aus ::after */
 .grundstueck-name { font-weight: 600; }
@@ -173,14 +173,21 @@ button.ltext:hover:not(:disabled) { color: var(--text); background: var(--gruen-
 .wpunkt.normal { background: #1565c0; }
 .wpunkt.niedrig { background: #6b7b73; }
 #lzeilen li > button:not(.ltext) { flex: none; align-self: stretch; }
-/* Stockwerke: je Zeile Name und darunter die Knöpfe */
+/* Stockwerke (S10): der Name ist die große Tippfläche und öffnet den Grundriss, der Rest steht im ⋯-Menü der Zeile */
 #sfelder h2 { margin-bottom: .5rem; overflow-wrap: anywhere; }
 #sstatus { margin: .75rem 0 .25rem; color: var(--grau); }
 #sstatus:empty { display: none; }
 #szeilen { list-style: none; margin: 0; padding: 0; }
 #szeilen li { margin-top: .5rem; padding: .5rem .75rem; border: 1px solid var(--rand); border-radius: 8px; }
 .sname { font-weight: 600; overflow-wrap: anywhere; }
-#szeilen .knoepfe { margin-top: .25rem; }
+#szeilen li.zeile { display: flex; gap: .5rem; padding: 0; border: 0; }
+button.sname { flex: 1; min-width: 0; text-align: left; font-size: 1.1rem; color: var(--text); background: #fff; border: 1px solid var(--rand); }
+button.sname:hover:not(:disabled) { color: var(--text); background: var(--gruen-hell); border-color: var(--gruen); }
+#szeilen button.mehr { flex: none; padding-inline: 0; font-size: 1.5rem; line-height: 1; }
+#sneu.leer { display: flex; flex-direction: column; }
+#sneu.leer .knoepfe { order: -1; margin: 0 0 .75rem; }
+#sneu.leer #shinzu { width: 100%; font-size: 1.15rem; }
+#sneu.leer label { margin-top: 0; font-weight: 400; font-size: .95rem; color: var(--grau); }
 #szeilen button { padding-inline: .75rem; }
 #szeilen form { display: flex; flex-wrap: wrap; gap: .5rem; }
 #szeilen input { flex: 1 1 10rem; min-width: 0; }
